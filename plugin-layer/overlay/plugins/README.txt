@@ -18,7 +18,10 @@ Layout
     lib.sh                 shared shell library
     examples/hello/        minimal example plugin (disabled)
     examples/lowdelayctl/  stream-state watcher + start/stop control
-    examples/pipeline-info/ one-shot diagnostic dump
+    examples/pipeline-info/ one-shot video pipeline dump
+    examples/syswatch/     periodic health/thermal/storage snapshot
+    examples/recordwatch/  new DVR media + low-space watcher
+    examples/bootreport/   one-shot system report for support
     <id>/plugin.conf       installed plugin manifest
     <id>/start.sh          foreground entry point
     <id>/stop.sh           optional graceful stop hook

@@ -1,3 +1,8 @@
+---
+layout: page
+title: Plugin API
+---
+
 # OpenSnail plugin layer — API and operations
 
 Target: Walksnail Avatar HD Goggles V1 (Artosyn AR9201), stock 39.44.18
@@ -49,6 +54,17 @@ harness (`tools/plugin-test.sh`).
 `PLUGIN_ROOT` is `/local`; `PLUGINS_DIR` is `/local/plugins`. The same tree
 works when the layer is started from a custom initramfs, where `PLUGIN_ROOT`
 resolves to the initramfs directory instead.
+
+Shipped examples:
+
+| Example | Behaviour |
+|---|---|
+| `hello` | minimal long-running loop; lifecycle test |
+| `pipeline-info` | one-shot video/media/device/D-Bus dump |
+| `lowdelayctl` | watches `com.artosyn.lowdelay`; optional stream start/stop |
+| `syswatch` | periodic uptime/load/memory/storage/thermal/USB-net line |
+| `recordwatch` | logs new media under `/record` and warns on low free space |
+| `bootreport` | one-shot system report (kernel, mtd, mounts, modules, plugins) |
 
 ---
 

@@ -1,0 +1,10 @@
+title: OpenSnail
+description: Reverse engineering and open firmware for the Walksnail Avatar HD Goggles V1 (Artosyn AR9201)
+theme: minima
+markdown: kramdown
+github_username: Fire18Parrot
+show_excerpts: false
+header_pages:
+  - index.md
+  - research.md
+  - plugin-api.md

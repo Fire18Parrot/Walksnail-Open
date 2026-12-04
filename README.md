@@ -39,6 +39,7 @@ extracted/       original vendor firmware packages and unpacked UI assets (local
 | Tool | Purpose |
 |---|---|
 | `tools/otra_extract.py` | parse OTRA v4 firmware and extract partitions (liblzo2) |
+| `tools/ota_patch.py` | inspect/patch OTRA headers and version fields; warns when the signed region changes |
 | `tools/firmware_inventory.py` | hash/compare partitions across firmware images (liblzo2) |
 | `tools/dtb_dump.py` | dump a flattened device tree (pylibfdt) |
 | `tools/patch-kernel-root.py` | patch the root hash in an Artosyn uImage kernel, recompute CRCs, verify the initramfs |

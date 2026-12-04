@@ -34,9 +34,9 @@ ctl() { sh plugins/pluginctl "$@"; }
 ctl doctor >/dev/null || fail "doctor"
 ok "doctor"
 
-ctl validate plugins/examples/hello >/dev/null || fail "validate hello"
-ctl validate plugins/examples/lowdelayctl >/dev/null || fail "validate lowdelayctl"
-ctl validate plugins/examples/pipeline-info >/dev/null || fail "validate pipeline-info"
+for d in plugins/examples/*; do
+    ctl validate "$d" >/dev/null || fail "validate $d"
+done
 ok "validate examples"
 
 ctl pack plugins/examples/lowdelayctl "$TMP/lowdelayctl.tar.gz" >/dev/null \
@@ -58,6 +58,32 @@ sleep 2
 ctl logs pipeline-info 80 | grep -q 'end pipeline-info' || fail "pipeline-info did not finish"
 ctl stop pipeline-info >/dev/null 2>&1
 ok "pipeline-info dump"
+
+ctl install plugins/examples/syswatch --enable >/dev/null || fail "install syswatch"
+PLUGIN_INTERVAL=1 ctl start syswatch >/dev/null || fail "start syswatch"
+sleep 2
+ctl logs syswatch 10 | grep -q 'up=' || fail "syswatch produced no snapshot"
+ctl stop syswatch >/dev/null || fail "stop syswatch"
+ok "syswatch"
+
+mkdir -p "$TMP/record"
+ctl install plugins/examples/recordwatch --enable >/dev/null || fail "install recordwatch"
+PLUGIN_SD="$TMP/record" PLUGIN_INTERVAL=1 ctl start recordwatch >/dev/null \
+    || fail "start recordwatch"
+sleep 1
+: > "$TMP/record/opensnail-test.mp4"
+sleep 2
+ctl logs recordwatch 20 | grep -q 'new .*opensnail-test.mp4' \
+    || fail "recordwatch did not see the new file"
+ctl stop recordwatch >/dev/null || fail "stop recordwatch"
+ok "recordwatch"
+
+ctl install plugins/examples/bootreport --enable >/dev/null || fail "install bootreport"
+ctl start bootreport >/dev/null || fail "start bootreport"
+sleep 2
+ctl logs bootreport 120 | grep -q 'end report' || fail "bootreport did not finish"
+ctl stop bootreport >/dev/null 2>&1
+ok "bootreport"
 
 # dependency gate: depchild must stay waiting while lowdelayctl is stopped
 mkdir -p plugins/depchild

@@ -27,3 +27,11 @@ Verified with the stock key:
 All three use the same key. A user-supplied *stock* OTA therefore passes the
 official USB recovery; only images re-signed without the vendor key would be
 rejected.
+
+## Editing update files
+
+The signature covers `image[0x160:]`. The 0x160-byte fixed header (including
+`object_version` and `depend_version`) is outside it, but the partition and
+segment tables are inside. See `analysis/ota-patching.md` and
+`tools/ota_patch.py` for what can be changed while keeping the vendor
+signature, and what requires a raw write or a patched verifier.

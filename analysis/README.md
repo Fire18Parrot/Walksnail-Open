@@ -12,6 +12,7 @@ findings from inferences and cites file paths, addresses or command output.
 | `device-bootlog.md` | live V1 boot log: build mismatch vs OTA, kernel MTD layout, SPL nonsec load |
 | `alpha-bootlog.md` | annotated alpha (20.22.4) UART boot log: root shell, boot chain, alpha vs 39.x partition layout, SD OTA verify, DVR MP4 surface |
 | `ota-signature.md` | OTRA signature = raw RSA (e=65537, SHA-256 over payload from 0x160); verifier tool |
+| `ota-patching.md` | safe OTA header edits, the signed-region boundary, and `tools/ota_patch.py` |
 | `old-firmware-root.md` | old-firmware root hashes; alpha 20.22.4 root = `artosyn` |
 | `password-cracking.md` | crack targets, completed spaces, running/queued jobs |
 | `a7_rtos-symbols.tsv` | 9224 name/reference rows recovered from `a7_rtos.bin` |

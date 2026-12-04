@@ -1,0 +1,49 @@
+---
+layout: page
+title: OpenSnail
+---
+
+OpenSnail is reverse-engineering and open-firmware work for the **Walksnail
+Avatar HD Goggles V1** (Fat Shark Dominator HD), built around the Artosyn
+**AR9201** SoC.
+
+The goal is to understand the whole firmware first, then add features through a
+stable base image that is flashed once and extended with sideloaded plugins.
+
+## What is known
+
+- Firmware `Avatar_Gnd_39.44.18.img` parsed (OTRA v4); all partitions extracted
+  and hashed.
+- Boot chain mapped end to end: ROM → SPL → U-Boot → Linux Image + DTB →
+  initramfs → `run.sh`.
+- Baseband RTOS loading and the `a7_rtos` image format are documented, including
+  the RTOS CLI and RF/BB register interface.
+- The AV8003/AR8003 RF subsystem is mapped: 2.4/5.8 GHz, 1.25–40 MHz,
+  BPSK–256-QAM, LDPC/HARQ, 2-chain MIMO, proprietary OFDM.
+- A plugin layer lives on the `userapp` partition and is started from `run.sh`.
+- A minimal `-M artosyn` QEMU machine boots the stock kernel to late init.
+
+## Get the source
+
+Everything is on GitHub:
+
+**[github.com/Fire18Parrot/OpenSnail](https://github.com/Fire18Parrot/OpenSnail)**
+
+The public repository contains the research notes, host tooling, the plugin
+layer and the flash/SD-boot procedures. Vendor firmware images and extracted
+trees are not redistributed; the notes give the exact offsets and hashes so the
+work can be reproduced from a legally obtained image.
+
+## Quick links
+
+- [Research notes](research.html) — bootchain, baseband, RF, userspace, OTA
+- [Plugin API](plugin-api.html) — manifest, lifecycle, CLI, video integration
+- [Flash guide](https://github.com/Fire18Parrot/OpenSnail/blob/main/flash/README.md)
+- [Plugin layer source](https://github.com/Fire18Parrot/OpenSnail/tree/main/plugin-layer)
+- [QEMU machine](https://github.com/Fire18Parrot/OpenSnail/blob/main/tools/qemu/artosyn.c)
+
+## Safety
+
+The verified boot chain is left intact. The plugin layer only uses the writable
+`userapp` JFFS2 partition. Flashing is documented with the stock recovery image
+available; a bad QSPI write can still leave the goggles unbootable.
