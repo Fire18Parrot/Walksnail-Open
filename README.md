@@ -1,0 +1,61 @@
+# OpenSnail
+
+Reverse engineering and open firmware work for the **Walksnail Avatar HD
+Goggles V1** (Fat Shark Dominator HD), which uses the Artosyn AR9201 SoC.
+
+Goal: understand the whole firmware first, then add features through a stable
+base image that is flashed once and extended with sideloaded plugins. Analog
+FPV reception is one possible feature, not the only one.
+
+## Current state
+
+- Firmware `Avatar_Gnd_39.44.18.img` parsed (OTRA v4) and all partitions
+  extracted to `work/gnd_extracted`.
+- Boot chain mapped end to end (`analysis/bootchain.md`).
+- Baseband RTOS loading understood (`analysis/baseband-rtos.md`): `boot_assist`
+  loads the `a7_rtos` image with an OTRA magic check and a byte-sum checksum,
+  then starts CPU 3. No RSA/signature check in that userspace loader.
+- RTOS baseband CLI mapped (`analysis/baseband-cli.md`) with RF/BB register
+  access commands and a full name/symbol table.
+- Userspace and modules inventoried (`analysis/userspace-inventory.md`).
+- Plugin layer implemented under `plugin-layer/` and installed into the
+  extracted `userapp` tree; a full partition-sized JFFS2 image has been built
+  and round-tripped.
+- One-time flash procedure documented in `flash/README.md`.
+
+## Layout
+
+```text
+analysis/        reverse-engineering notes and inventories
+flash/           U-Boot flash procedure, staging helper, checksums
+plugin-layer/    source of the /local/plugins layer installed on the goggles
+tools/           host-side RE helpers (disassembler, symbol mappers)
+work/            extracted firmware, decompressed trees, built images, QEMU (local only)
+extracted/       original vendor firmware packages and unpacked UI assets (local only)
+```
+
+## Repository scope
+
+This repository contains the reverse-engineering notes, host-side tooling, the
+plugin layer and the flash/SD-boot procedures. Vendor firmware images, extracted
+firmware trees and built artifacts are **not redistributed**; they stay in the
+local `work/` and `extracted/` directories. The analysis documents name the
+exact files, offsets and symbols so results can be reproduced from a legally
+obtained firmware image.
+
+## Build the base image
+
+The base image is the stock V1 `userapp` JFFS2 tree plus the plugin layer:
+
+```sh
+mkfs.jffs2 -r work/fs/userapp -o work/userapp0_opensnail.img \
+  -e 0x10000 -s 0x1000 -m priority -x lzo -U -f
+```
+
+The shipped image is padded to the full partition size with `0xff`; see
+`flash/README.md` for the exact file, hashes and U-Boot write commands.
+
+## Safety
+
+Verified boot is left intact. Only the `userapp0`/`userapp1` JFFS2 partitions
+are written, from U-Boot, with the stock recovery image available.

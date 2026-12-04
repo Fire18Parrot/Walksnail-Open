@@ -1,0 +1,28 @@
+OpenSnail V1 U-Boot commands (see OPENSNAIL-README.md first)
+Serial: ttyS0, 115200 8N1, 3.3 V logic. Press Enter during power-on (bootdelay=1).
+
+Discover the SD device/partition:
+  mmc list
+  mmc dev 0
+  mmc part
+  fatls mmc 0:1
+
+Install OpenSnail (replace mmc 0:1 if discovery shows another device):
+  qspi probe 50000000 slow 4b
+  mmc dev 0
+  fatload mmc 0:1 0x82000000 opensnail-userapp.img
+  qspi update 0x82000000 0x1060000 0xD00000
+  fatload mmc 0:1 0x82000000 opensnail-userapp.img
+  qspi update 0x82000000 0x1D60000 0xD00000
+  reset
+
+Restore stock userapp on both slots:
+  qspi probe 50000000 slow 4b
+  mmc dev 0
+  fatload mmc 0:1 0x82000000 stock-userapp-recovery.img
+  qspi update 0x82000000 0x1060000 0xD00000
+  fatload mmc 0:1 0x82000000 stock-userapp-recovery.img
+  qspi update 0x82000000 0x1D60000 0xD00000
+  reset
+
+Stop on any error. qspi update performs erase, write, read-back and compare.

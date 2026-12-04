@@ -1,0 +1,28 @@
+# Vendor firmware images and archives are not redistributed.
+/Avatar_*.img
+/Avatar_*.zip
+
+# Extracted vendor firmware, built images and QEMU working trees.
+/extracted/
+/work/
+/work*/
+
+# Third-party reference checkouts kept only as local research material.
+/tools/fpvOS/
+/tools/Artosyn-Reverse-Engineering/
+/tools/ar-firmware-tools/
+
+# Build and test artifacts.
+__pycache__/
+*.pyc
+*.o
+*.so
+*.jffs2
+*.cpio
+*.uImage
+*.img
+*.bin
+*.log
+*.bak
+*.swp
+.DS_Store

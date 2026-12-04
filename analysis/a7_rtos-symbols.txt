@@ -1,0 +1,100 @@
+rf8003_init                                   str@0x8a2e8e50  ref@0x8a07e054  func~0x8a07df54
+rf8003_init                                   str@0x8a4172d9  (no movw/movt ref)
+rf8003_init                                   str@0x8a417318  (no movw/movt ref)
+rf8003s_init                                  str@0x8a2ea360  ref@0x8a096478  func~0x8a096364
+rf8003s_init                                  str@0x8a417328  (no movw/movt ref)
+rf8003s_init                                  str@0x8a41aba5  (no movw/movt ref)
+RF8003xCalcFrq2Register                       str@0x8a2e9268  (no movw/movt ref)
+RF8003xCalcRegister2Frq                       str@0x8a2e92b0  ref@0x8a083114  func~0x8a0830ec
+RF8003xCalcRegister2Frq                       str@0x8a2e92b0  ref@0x8a083184  func~0x8a0830ec
+RF8003s_getCfgData                            str@0x8a2e9280  ref@0x8a0830cc  func~0x8a082f98
+RF8003s_CalcSweepRegTable                     str@0x8a2e9294  ref@0x8a0830ac  func~0x8a082f98
+HAL_BB_SpiDataTransInit                       str@0x8a2e8fd8  ref@0x8a07fb84  func~0x8a07f9b4
+BB_SpiDataTransRcv                            str@0x8a418f19  (no movw/movt ref)
+BB_SPIComRecvData                             str@0x8a418f34  (no movw/movt ref)
+phy_sys_cfg_rf8003_enable                     str@0x8a2e8168  ref@0x8a0651b8  func~0x8a065160
+phy_sys_cfg_rf8003_enable                     str@0x8a2e8168  ref@0x8a0651e8  func~0x8a065160
+phy_sys_cfg_rf8003_enable                     str@0x8a2e8168  ref@0x8a065254  func~0x8a065160
+phy_sys_cfg_rf8003_enable                     str@0x8a2e8168  ref@0x8a065274  func~0x8a065160
+phy_sys_cfg_rf8003_enable                     str@0x8a2e8168  ref@0x8a065fec  func~0x8a065fc4
+phy_sys_cfg_rf8003_enable                     str@0x8a2e8168  ref@0x8a06621c  func~0x8a06620c
+phy_sys_cfg_rf8003_enable                     str@0x8a2e8168  ref@0x8a066e28  func~0x8a066d7c
+phy_sys_cfg_rf8003_enable                     str@0x8a2e8168  ref@0x8a066ff8  func~0x8a066d7c
+phy_sys_cfg_rf8003_enable                     str@0x8a2e8168  ref@0x8a0672ec  func~0x8a066d7c
+close_second_rf8003s                          str@0x8a40e575  (no movw/movt ref)
+close_second_rf8003s                          str@0x8a40f314  (no movw/movt ref)
+BB_SweepSkyEnergy                             str@0x8a2e92d4  ref@0x8a0837e8  func~0x8a083794
+sky_startSweep                                str@0x8a2e9cc4  ref@0x8a089168  func~0x8a0890b0
+sky_SweepProcess                              str@0x8a2e9cfc  ref@0x8a089a1c  func~0x8a089920
+sky_auto_adjust_agc_gain                      str@0x8a2e91fc  ref@0x8a082b78  func~0x8a08169c
+sky_auto_adjust_agc_gain                      str@0x8a2e91fc  ref@0x8a082c90  func~0x8a08169c
+bb_phy_chan_hop2_proc                         str@0x8a2e7c70  ref@0x8a056730  func~0x8a0562f4
+fsm_tx_rx_isr                                 str@0x8a2e7cb8  ref@0x8a056f18  func~0x8a056eac
+freq_sweep_isr                                str@0x8a2e7cf0  ref@0x8a0577a4  func~0x8a057764
+rx_slot_rdout_isr                             str@0x8a2e7d48  ref@0x8a058960  func~0x8a0588dc
+rx_slot_rdout_isr                             str@0x8a2e7d48  ref@0x8a058d70  func~0x8a0588dc
+rx_slot_rdout_isr                             str@0x8a2e7d48  ref@0x8a058f00  func~0x8a0588dc
+rx_slot_rdout_isr                             str@0x8a2e7d48  ref@0x8a058f54  func~0x8a0588dc
+rx_slot_rdout_isr                             str@0x8a2e7d48  ref@0x8a058f90  func~0x8a0588dc
+rx_slot_rdout_isr                             str@0x8a2e7d48  ref@0x8a0590c0  func~0x8a0588dc
+rx_slot_rdout_isr                             str@0x8a2e7d5c  ref@0x8a058ea4  func~0x8a0588dc
+ldpc_harq_times_req_for_mcs_change            str@0x8a2e7e70  ref@0x8a05bfc4  func~0x8a05b16c
+mlme_sta_proc_broadcast_qam_mode_cfg          str@0x8a2e8b00  ref@0x8a073fb4  func~0x8a073ec8
+mlme_sta_proc_broadcast_qam_mode_cfg          str@0x8a40ee28  (no movw/movt ref)
+sky_handle_it_ch_sync_cmd                     str@0x8a2e903c  ref@0x8a07ffdc  func~0x8a07ff40
+sky_handle_it_ch_sync_cmd                     str@0x8a2e903c  ref@0x8a080028  func~0x8a07ff40
+phy_fs_start                                  str@0x8a2e7f3c  (no movw/movt ref)
+phy_fs_start                                  str@0x8a2e7f4c  ref@0x8a05ed14  func~0x8a05eaa0
+phy_fs_start                                  str@0x8a2e7f4c  ref@0x8a05ed5c  func~0x8a05eaa0
+phy_fs_start                                  str@0x8a2e7f4c  ref@0x8a05eda0  func~0x8a05eaa0
+phy_fs_start                                  str@0x8a2e7f4c  ref@0x8a05ede4  func~0x8a05eaa0
+phy_fs_start                                  str@0x8a2e7f4c  ref@0x8a05ee30  func~0x8a05eaa0
+phy_fs_start                                  str@0x8a2e7f4c  ref@0x8a05ee84  func~0x8a05eaa0
+phy_fs_start                                  str@0x8a2e7f4c  ref@0x8a05eed4  func~0x8a05eaa0
+phy_fs_start                                  str@0x8a2e7f4c  ref@0x8a05ef18  func~0x8a05eaa0
+phy_fs_start                                  str@0x8a2e7f4c  ref@0x8a05ef68  func~0x8a05eaa0
+phy_fs_stop                                   str@0x8a2e7f78  ref@0x8a05f1a0  func~0x8a05f13c
+phy_fs_stop                                   str@0x8a2e7f78  ref@0x8a05f1d8  func~0x8a05f13c
+phy_fs_stop                                   str@0x8a2e7f78  ref@0x8a05f210  func~0x8a05f13c
+phy_fs_stop                                   str@0x8a2e7f78  ref@0x8a05f248  func~0x8a05f13c
+phy_fs_stop                                   str@0x8a2e7f78  ref@0x8a05f280  func~0x8a05f13c
+phy_fs_stop                                   str@0x8a2e7f78  ref@0x8a05f2b8  func~0x8a05f13c
+phy_fs_stop                                   str@0x8a2e7f78  ref@0x8a05f2f0  func~0x8a05f13c
+phy_fs_hop_ready_to_get_chn                   str@0x8a2e7f98  (no movw/movt ref)
+phy_fs_subchan_save_pwr                       str@0x8a2e7fb4  (no movw/movt ref)
+phy_chan_mng_set_mode                         str@0x8a2e7c10  ref@0x8a055b08  func~0x8a055a4c
+phy_chan_mng_set_mode                         str@0x8a2e7c10  ref@0x8a055ba8  func~0x8a055a4c
+ar_dsp_bootup                                 (string not found)
+ar_dsp_alg                                    (string not found)
+ar_bb_init                                    str@0x8a2e9eb8  ref@0x8a08da6c  func~0x8a08d848
+ar_bb_init                                    str@0x8a2ea02c  (no movw/movt ref)
+ar_bb_dev_open                                str@0x8a2e9edc  ref@0x8a08dd40  func~0x8a08dd10
+ar_bb_dev_open                                str@0x8a2e9edc  ref@0x8a08de58  func~0x8a08dd10
+ar_bb_dev_send_user_pkt                       str@0x8a2e9fa0  ref@0x8a08f078  func~0x8a08f05c
+ar_bb_dev_send_user_pkt                       str@0x8a2e9fb8  ref@0x8a08f254  func~0x8a08f238
+ar_bb_inst_buff_get                           str@0x8a2ea108  ref@0x8a093a20  func~0x8a09398c
+ar_bb_freq_machine_handler                    str@0x8a2e80b0  ref@0x8a06164c  func~0x8a061478
+ar_bb_freq_machine_handler                    str@0x8a2e80cc  ref@0x8a0615a8  func~0x8a061478
+ar_bb_freq_hop_sync_machine_handler           str@0x8a2e8144  ref@0x8a064040  func~0x8a063f24
+ar_bb_set_candidates                          str@0x8a2e9e60  ref@0x8a08d4fc  func~0x8a08d4ac
+ar_bb_ring_buffer_watermarks_init             str@0x8a2ea0e4  ref@0x8a091240  func~0x8a0911d4
+ar_bb_goden_mode_open                         str@0x8a2e9ec4  ref@0x8a08db80  func~0x8a08db58
+ar_bb_goden_mode_open                         str@0x8a2e9ec4  ref@0x8a08dc34  func~0x8a08db58
+ar_bb_goden_mode_open                         str@0x8a419c74  (no movw/movt ref)
+ar_element_bb_dev_bm_video_sink_pad_buffer_chain  str@0x8a2eff70  ref@0x8a0ed428  func~0x8a0ed36c
+ar_element_bb_ap_sub_sink_save_data_to_file   str@0x8a2ee8d0  ref@0x8a0e3d08  func~0x8a0e3b54
+ar_element_bb_ap_sub_sink_save_data_to_file   str@0x8a2ee8d0  ref@0x8a0e3d48  func~0x8a0e3b54
+ar_element_bb_ap_sub_sink_save_data_to_file   str@0x8a2ee8d0  ref@0x8a0e3d7c  func~0x8a0e3b54
+ar_element_bb_ap_sub_sink_save_data_to_file   str@0x8a2ee8d0  ref@0x8a0e3da0  func~0x8a0e3b54
+icc_send                                      str@0x8a3000e7  (no movw/movt ref)
+icc_send                                      str@0x8a3000f0  ref@0x8a1b16c8  func~0x8a1b1560
+icc_send                                      str@0x8a3000f0  ref@0x8a1b16f4  func~0x8a1b1560
+icc_send                                      str@0x8a3000f0  ref@0x8a1b1750  func~0x8a1b1560
+icc_send                                      str@0x8a3000f0  ref@0x8a1b1778  func~0x8a1b1560
+icc_receive                                   str@0x8a300020  ref@0x8a1b0984  func~0x8a1b0928
+icc_receive                                   str@0x8a300020  ref@0x8a1b0af4  func~0x8a1b0928
+icc_receive                                   str@0x8a300020  ref@0x8a1b0b28  func~0x8a1b0928
+icc_receive                                   str@0x8a3000ff  (no movw/movt ref)
+icc_receive                                   str@0x8a30010f  (no movw/movt ref)
+icc_core_create                               (string not found)
+bfm                                           (string not found)

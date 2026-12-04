@@ -1,0 +1,208 @@
+#!/bin/sh
+# OpenSnail plugin control CLI.
+# Installed at /local/plugins/pluginctl on the goggles.
+
+SELF=$(readlink -f "$0" 2>/dev/null || echo "$0")
+SELF_DIR=$(cd "$(dirname "$SELF")" && pwd)
+. "$SELF_DIR/lib.sh"
+
+usage() {
+    cat <<'EOF'
+OpenSnail plugin control
+
+Usage: pluginctl <command> [args]
+
+  list                     list installed plugins and state
+  status [id]              show plugin state (all when no id)
+  info <id>                show manifest and paths
+  install <dir|tar.gz>     install a plugin (--force, --enable)
+  remove <id> [--purge]    uninstall a plugin (optionally delete data)
+  enable <id>              enable autostart
+  disable <id>             disable autostart and stop it
+  start <id>               start now
+  stop <id>                stop now
+  restart <id>             restart now
+  run <id>                 run in the foreground with the plugin environment
+  validate <dir>           check a plugin directory before install/pack
+  pack <dir> [out.tar.gz]  build a sideload archive
+  logs <id> [lines]        show plugin log (default 50 lines)
+  scan-sd                  install archives from /record/plugins
+  doctor                   environment and space check
+  boot [board] [hw]        boot-time entry (used by run.sh)
+  version                  print plugin API version
+
+Plugins live in /local/plugins/<id>/ with a plugin.conf and start.sh.
+EOF
+}
+
+cmd_list() {
+    printf '%-18s %-10s %-7s %-5s %-8s %s\n' ID STATE PID AUTO VERSION NAME
+    for _id in $(plugin_ids | sort); do
+        _pid=$(plugin_pid "$_id")
+        [ -n "$_pid" ] || _pid=-
+        if plugin_enabled "$_id"; then _en=yes; else _en=no; fi
+        printf '%-18s %-10s %-7s %-5s %-8s %s\n' \
+            "$_id" "$(plugin_status "$_id")" "$_pid" "$_en" \
+            "$(plugin_get "$_id" version ?)" "$(plugin_get "$_id" name "$_id")"
+    done
+}
+
+cmd_status_one() {
+    _id=$1
+    plugin_valid_id "$_id" || { printf 'status: invalid id\n' >&2; return 1; }
+    [ -d "$PLUGINS_DIR/$_id" ] || { printf 'status: %s not installed\n' "$_id" >&2; return 1; }
+    printf 'id:          %s\n' "$_id"
+    printf 'name:        %s\n' "$(plugin_get "$_id" name "$_id")"
+    printf 'version:     %s\n' "$(plugin_get "$_id" version ?)"
+    printf 'state:       %s\n' "$(plugin_status "$_id")"
+    printf 'pid:         %s\n' "$(plugin_pid "$_id")"
+    printf 'enabled:     %s\n' "$(plugin_enabled "$_id" && echo yes || echo no)"
+    printf 'autostart:   %s\n' "$(plugin_get "$_id" autostart 0)"
+    printf 'restart:     %s\n' "$(plugin_get "$_id" restart 1)"
+    printf 'order:       %s\n' "$(plugin_get "$_id" order 50)"
+    printf 'depends:     %s\n' "$(plugin_get "$_id" depends "")"
+    printf 'dir:         %s\n' "$PLUGINS_DIR/$_id"
+    printf 'data:        %s\n' "$DATA_DIR/$_id"
+    printf 'log:         %s\n' "$LOG_DIR/$_id.log"
+}
+
+cmd_info() {
+    _id=$1
+    plugin_valid_id "$_id" || { printf 'info: invalid id\n' >&2; return 1; }
+    [ -f "$(plugin_manifest "$_id")" ] || { printf 'info: %s not installed\n' "$_id" >&2; return 1; }
+    cat "$(plugin_manifest "$_id")"
+    printf '\n-- files --\n'
+    ls -la "$PLUGINS_DIR/$_id"
+}
+
+cmd_enable() {
+    _id=$1
+    plugin_valid_id "$_id" || { printf 'enable: invalid id\n' >&2; return 1; }
+    [ -f "$(plugin_manifest "$_id")" ] || { printf 'enable: %s not installed\n' "$_id" >&2; return 1; }
+    control_lock || { printf 'enable: lock failed\n' >&2; return 1; }
+    touch "$STATE_DIR/$_id.enabled"
+    rm -f "$STATE_DIR/$_id.disabled" "$STATE_DIR/$_id.stopped"
+    control_unlock
+    printf 'enabled %s\n' "$_id"
+}
+
+cmd_disable() {
+    _id=$1
+    plugin_valid_id "$_id" || { printf 'disable: invalid id\n' >&2; return 1; }
+    control_lock || { printf 'disable: lock failed\n' >&2; return 1; }
+    touch "$STATE_DIR/$_id.disabled"
+    rm -f "$STATE_DIR/$_id.enabled"
+    plugin_stop "$_id"
+    control_unlock
+    printf 'disabled %s\n' "$_id"
+}
+
+cmd_start() {
+    _id=$1
+    plugin_valid_id "$_id" || { printf 'start: invalid id\n' >&2; return 1; }
+    control_lock || { printf 'start: lock failed\n' >&2; return 1; }
+    touch "$STATE_DIR/$_id.enabled"
+    rm -f "$STATE_DIR/$_id.disabled" "$STATE_DIR/$_id.stopped"
+    plugin_start "$_id"
+    _rc=$?
+    control_unlock
+    case "$_rc" in
+        0) printf 'started %s\n' "$_id" ;;
+        2) printf '%s waiting for a dependency\n' "$_id" ;;
+        *) printf 'failed to start %s\n' "$_id" >&2 ;;
+    esac
+    return "$_rc"
+}
+
+cmd_stop() {
+    _id=$1
+    plugin_valid_id "$_id" || { printf 'stop: invalid id\n' >&2; return 1; }
+    control_lock || { printf 'stop: lock failed\n' >&2; return 1; }
+    plugin_stop "$_id"
+    control_unlock
+    printf 'stopped %s\n' "$_id"
+}
+
+cmd_restart() {
+    _id=$1
+    control_lock || { printf 'restart: lock failed\n' >&2; return 1; }
+    plugin_stop "$_id"
+    plugin_start "$_id"
+    _rc=$?
+    control_unlock
+    printf 'restarted %s\n' "$_id"
+    return "$_rc"
+}
+
+cmd_install() {
+    control_lock || { printf 'install: lock failed\n' >&2; return 1; }
+    plugin_install "$@"
+    _rc=$?
+    control_unlock
+    return "$_rc"
+}
+
+cmd_remove() {
+    control_lock || { printf 'remove: lock failed\n' >&2; return 1; }
+    plugin_remove "$@"
+    _rc=$?
+    control_unlock
+    return "$_rc"
+}
+
+cmd_logs() {
+    _id=$1
+    _n=${2:-50}
+    plugin_valid_id "$_id" || { printf 'logs: invalid id\n' >&2; return 1; }
+    [ -f "$LOG_DIR/$_id.log" ] || { printf 'logs: no log for %s\n' "$_id" >&2; return 1; }
+    tail -n "$_n" "$LOG_DIR/$_id.log"
+}
+
+cmd_scan_sd() {
+    control_lock || { printf 'scan-sd: lock failed\n' >&2; return 1; }
+    plugin_scan_sd
+    control_unlock
+    printf 'scan complete (%s)\n' "$SD_PLUGIN_DIR"
+}
+
+cmd_validate() {
+    plugin_validate "$1"
+}
+
+cmd_pack() {
+    plugin_pack "$1" "${2:-}"
+}
+
+cmd_run() {
+    plugin_run_foreground "$1"
+}
+
+cmd_boot() {
+    plugin_boot "$@"
+}
+
+plugin_dirs_init
+plugin_load_board
+
+case "${1:-}" in
+    list)      cmd_list ;;
+    status)    shift; [ $# -gt 0 ] && cmd_status_one "$1" || cmd_list ;;
+    info)      shift; [ $# -gt 0 ] || { usage; exit 1; }; cmd_info "$1" ;;
+    install)   shift; [ $# -gt 0 ] || { usage; exit 1; }; cmd_install "$@" ;;
+    remove)    shift; [ $# -gt 0 ] || { usage; exit 1; }; cmd_remove "$@" ;;
+    enable)    shift; [ $# -gt 0 ] || { usage; exit 1; }; cmd_enable "$1" ;;
+    disable)   shift; [ $# -gt 0 ] || { usage; exit 1; }; cmd_disable "$1" ;;
+    start)     shift; [ $# -gt 0 ] || { usage; exit 1; }; cmd_start "$1" ;;
+    stop)      shift; [ $# -gt 0 ] || { usage; exit 1; }; cmd_stop "$1" ;;
+    restart)   shift; [ $# -gt 0 ] || { usage; exit 1; }; cmd_restart "$1" ;;
+    run)       shift; [ $# -gt 0 ] || { usage; exit 1; }; cmd_run "$1" ;;
+    validate)  shift; [ $# -gt 0 ] || { usage; exit 1; }; cmd_validate "$1" ;;
+    pack)      shift; [ $# -gt 0 ] || { usage; exit 1; }; cmd_pack "$@" ;;
+    logs)      shift; [ $# -gt 0 ] || { usage; exit 1; }; cmd_logs "$@" ;;
+    scan-sd)   cmd_scan_sd ;;
+    doctor)    plugin_doctor ;;
+    boot)      shift; cmd_boot "$@" ;;
+    version)   printf '%s\n' "$PLUGIN_API_VERSION" ;;
+    help|-h|--help|'') usage ;;
+    *) printf 'unknown command: %s\n\n' "$1" >&2; usage; exit 1 ;;
+esac

@@ -1,0 +1,1368 @@
+{
+  "images": {
+    "v1": {
+      "file": "extracted/Firmware_\u56fa\u4ef6/Avatar_Gnd_39.44.18.img",
+      "file_size": 29188325,
+      "file_sha256": "cf503213e3aa6d66ba22dd84fb69269518def3e6d4da8c76f98d279a5c3a1723",
+      "sdk_version": "sirius-0.0.0.1",
+      "header_version": 4,
+      "compressed": 1,
+      "object_version": 1,
+      "depend_version": 0,
+      "partitions": [
+        {
+          "name": "factory",
+          "flash_offset": 65536,
+          "length": 2097152,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "logo",
+          "flash_offset": 2162688,
+          "length": 3670016,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "env0",
+          "flash_offset": 5832704,
+          "length": 65536,
+          "upgrade": 1,
+          "payload_size": 27777,
+          "payload_sha256": "8c3cf78b72520b387414a52f722252be0da8329cca671fa3f1e5900d226a052a"
+        },
+        {
+          "name": "env1",
+          "flash_offset": 5898240,
+          "length": 65536,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "optee0",
+          "flash_offset": 5963776,
+          "length": 262144,
+          "upgrade": 1,
+          "payload_size": 153184,
+          "payload_sha256": "4e6919dd17f4ef59a0c641d612cbe69ab7605bc6abae0964379526fb96a8648f"
+        },
+        {
+          "name": "optee1",
+          "flash_offset": 6225920,
+          "length": 262144,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "uboot0",
+          "flash_offset": 6488064,
+          "length": 524288,
+          "upgrade": 1,
+          "payload_size": 498048,
+          "payload_sha256": "233560f9234bd45dbb8bc63e1393a6b26a5283a7bd087297333807e43593e643"
+        },
+        {
+          "name": "uboot1",
+          "flash_offset": 7012352,
+          "length": 524288,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "kernel",
+          "flash_offset": 7536640,
+          "length": 8388608,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "dtb0",
+          "flash_offset": 15925248,
+          "length": 65536,
+          "upgrade": 1,
+          "payload_size": 19328,
+          "payload_sha256": "f469716d6f9df3d30058b4b5744436968fa71b3563698133e96bae63ec4ed7dc"
+        },
+        {
+          "name": "dtb1",
+          "flash_offset": 15990784,
+          "length": 65536,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "userapp0",
+          "flash_offset": 16056320,
+          "length": 13631488,
+          "upgrade": 1,
+          "payload_size": 10216484,
+          "payload_sha256": "43ef038c7c5ab29173cb2dad6ff5542171c072a7331ddfa7c67ab211a299a0d1"
+        },
+        {
+          "name": "userapp1",
+          "flash_offset": 29687808,
+          "length": 13631488,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "uiapp",
+          "flash_offset": 43319296,
+          "length": 15728640,
+          "upgrade": 1,
+          "payload_size": 15146680,
+          "payload_sha256": "a513bdbff80c019f6184ebcfbbfbf0f62b6b7ab5f230e7a1464bdba549dffeb7"
+        },
+        {
+          "name": "a7_rtos",
+          "flash_offset": 59047936,
+          "length": 6291456,
+          "upgrade": 1,
+          "payload_size": 4775052,
+          "payload_sha256": "3f3f9b716d334a39bac638714d433ab809e4a52b5279b4afb0fe3a06daff4bad"
+        }
+      ],
+      "segments": [
+        {
+          "index": 0,
+          "img_offset": 591404,
+          "flash_offset": 5832704,
+          "compressed_size": 5113,
+          "decompressed_size": 27777
+        },
+        {
+          "index": 1,
+          "img_offset": 596517,
+          "flash_offset": 5963776,
+          "compressed_size": 153763,
+          "decompressed_size": 153184
+        },
+        {
+          "index": 2,
+          "img_offset": 750280,
+          "flash_offset": 6488064,
+          "compressed_size": 338684,
+          "decompressed_size": 498048
+        },
+        {
+          "index": 3,
+          "img_offset": 1088964,
+          "flash_offset": 15925248,
+          "compressed_size": 6887,
+          "decompressed_size": 19328
+        },
+        {
+          "index": 4,
+          "img_offset": 1095851,
+          "flash_offset": 16056320,
+          "compressed_size": 4155291,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 5,
+          "img_offset": 5251142,
+          "flash_offset": 20250624,
+          "compressed_size": 4208030,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 6,
+          "img_offset": 9459172,
+          "flash_offset": 24444928,
+          "compressed_size": 1834282,
+          "decompressed_size": 1827876
+        },
+        {
+          "index": 7,
+          "img_offset": 11293454,
+          "flash_offset": 43319296,
+          "compressed_size": 4210205,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 8,
+          "img_offset": 15503659,
+          "flash_offset": 47513600,
+          "compressed_size": 4210231,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 9,
+          "img_offset": 19713890,
+          "flash_offset": 51707904,
+          "compressed_size": 4210222,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 10,
+          "img_offset": 23924112,
+          "flash_offset": 55902208,
+          "compressed_size": 2573488,
+          "decompressed_size": 2563768
+        },
+        {
+          "index": 11,
+          "img_offset": 26497600,
+          "flash_offset": 59047936,
+          "compressed_size": 2471989,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 12,
+          "img_offset": 28969589,
+          "flash_offset": 63242240,
+          "compressed_size": 214640,
+          "decompressed_size": 580748
+        }
+      ]
+    },
+    "x": {
+      "file": "extracted/Firmware_\u56fa\u4ef6/AvatarX_Gnd_39.44.18.img",
+      "file_size": 28705108,
+      "file_sha256": "0d0c106171ee2048e07d760c15800591c02f8297103a0963d7e79507d67a5a39",
+      "sdk_version": "sirius-0.0.0.1",
+      "header_version": 4,
+      "compressed": 1,
+      "object_version": 1,
+      "depend_version": 0,
+      "partitions": [
+        {
+          "name": "factory",
+          "flash_offset": 65536,
+          "length": 2097152,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "logo",
+          "flash_offset": 2162688,
+          "length": 3670016,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "env0",
+          "flash_offset": 5832704,
+          "length": 65536,
+          "upgrade": 1,
+          "payload_size": 28037,
+          "payload_sha256": "48ca7b1c10463ce63b63bec747df498e05a7b687994c53e2fa6ffc1e2d36ed20"
+        },
+        {
+          "name": "env1",
+          "flash_offset": 5898240,
+          "length": 65536,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "optee0",
+          "flash_offset": 5963776,
+          "length": 262144,
+          "upgrade": 1,
+          "payload_size": 153184,
+          "payload_sha256": "4e6919dd17f4ef59a0c641d612cbe69ab7605bc6abae0964379526fb96a8648f"
+        },
+        {
+          "name": "optee1",
+          "flash_offset": 6225920,
+          "length": 262144,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "uboot0",
+          "flash_offset": 6488064,
+          "length": 524288,
+          "upgrade": 1,
+          "payload_size": 490208,
+          "payload_sha256": "47a369702b77e6180c90ccc0bc0605f864a62d34ee344accca0652f405970353"
+        },
+        {
+          "name": "uboot1",
+          "flash_offset": 7012352,
+          "length": 524288,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "kernel",
+          "flash_offset": 7536640,
+          "length": 8388608,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "dtb0",
+          "flash_offset": 15925248,
+          "length": 65536,
+          "upgrade": 1,
+          "payload_size": 19248,
+          "payload_sha256": "d8088a1d3d6e21fc3ab4ffa3296ccaa02e058a21f6f7455a5570f2346a3ef4af"
+        },
+        {
+          "name": "dtb1",
+          "flash_offset": 15990784,
+          "length": 65536,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "userapp0",
+          "flash_offset": 16056320,
+          "length": 13631488,
+          "upgrade": 1,
+          "payload_size": 11123140,
+          "payload_sha256": "c54952a40478ca8a2ed80209589e1c2168e4a40011113a919a6045fa596c23cc"
+        },
+        {
+          "name": "userapp1",
+          "flash_offset": 29687808,
+          "length": 13631488,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "uiapp",
+          "flash_offset": 43319296,
+          "length": 15728640,
+          "upgrade": 1,
+          "payload_size": 13691580,
+          "payload_sha256": "37acf5d061289c136ececd3b80297981242631464791700d2fee98a13f958a56"
+        },
+        {
+          "name": "a7_rtos",
+          "flash_offset": 59047936,
+          "length": 6291456,
+          "upgrade": 1,
+          "payload_size": 4774732,
+          "payload_sha256": "9af4f3c94ed345744f65c7e08a09641035da6f045100465f9dc670ed0c929b84"
+        }
+      ],
+      "segments": [
+        {
+          "index": 0,
+          "img_offset": 591404,
+          "flash_offset": 5832704,
+          "compressed_size": 5186,
+          "decompressed_size": 28037
+        },
+        {
+          "index": 1,
+          "img_offset": 596590,
+          "flash_offset": 5963776,
+          "compressed_size": 153763,
+          "decompressed_size": 153184
+        },
+        {
+          "index": 2,
+          "img_offset": 750353,
+          "flash_offset": 6488064,
+          "compressed_size": 338552,
+          "decompressed_size": 490208
+        },
+        {
+          "index": 3,
+          "img_offset": 1088905,
+          "flash_offset": 15925248,
+          "compressed_size": 6864,
+          "decompressed_size": 19248
+        },
+        {
+          "index": 4,
+          "img_offset": 1095769,
+          "flash_offset": 16056320,
+          "compressed_size": 4196145,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 5,
+          "img_offset": 5291914,
+          "flash_offset": 20250624,
+          "compressed_size": 4209419,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 6,
+          "img_offset": 9501333,
+          "flash_offset": 24444928,
+          "compressed_size": 2743202,
+          "decompressed_size": 2734532
+        },
+        {
+          "index": 7,
+          "img_offset": 12244535,
+          "flash_offset": 43319296,
+          "compressed_size": 4210164,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 8,
+          "img_offset": 16454699,
+          "flash_offset": 47513600,
+          "compressed_size": 4210258,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 9,
+          "img_offset": 20664957,
+          "flash_offset": 51707904,
+          "compressed_size": 4210308,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 10,
+          "img_offset": 24875265,
+          "flash_offset": 55902208,
+          "compressed_size": 1112874,
+          "decompressed_size": 1108668
+        },
+        {
+          "index": 11,
+          "img_offset": 25988139,
+          "flash_offset": 59047936,
+          "compressed_size": 2498260,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 12,
+          "img_offset": 28486399,
+          "flash_offset": 63242240,
+          "compressed_size": 214613,
+          "decompressed_size": 580428
+        }
+      ]
+    },
+    "lite": {
+      "file": "extracted/Firmware_\u56fa\u4ef6/AvatarLite_Gnd_39.44.18.img",
+      "file_size": 29242248,
+      "file_sha256": "8e63ba6215d96f196bce245f7d67e537533a315f3be3dd8f5429f5b0acccb330",
+      "sdk_version": "sirius-0.0.0.1",
+      "header_version": 4,
+      "compressed": 1,
+      "object_version": 1,
+      "depend_version": 0,
+      "partitions": [
+        {
+          "name": "factory",
+          "flash_offset": 65536,
+          "length": 2097152,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "logo",
+          "flash_offset": 2162688,
+          "length": 3670016,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "env0",
+          "flash_offset": 5832704,
+          "length": 65536,
+          "upgrade": 1,
+          "payload_size": 27939,
+          "payload_sha256": "1748f4c0ffc85110fad3263d57fefd9800bfbc2442edf16966f53c73bff2741f"
+        },
+        {
+          "name": "env1",
+          "flash_offset": 5898240,
+          "length": 65536,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "optee0",
+          "flash_offset": 5963776,
+          "length": 262144,
+          "upgrade": 1,
+          "payload_size": 153184,
+          "payload_sha256": "4e6919dd17f4ef59a0c641d612cbe69ab7605bc6abae0964379526fb96a8648f"
+        },
+        {
+          "name": "optee1",
+          "flash_offset": 6225920,
+          "length": 262144,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "uboot0",
+          "flash_offset": 6488064,
+          "length": 524288,
+          "upgrade": 1,
+          "payload_size": 503904,
+          "payload_sha256": "bd7a70ffce1e4c5e5d3bba4914c6ecaf49e0d6ff50e423f78566074474deba90"
+        },
+        {
+          "name": "uboot1",
+          "flash_offset": 7012352,
+          "length": 524288,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "kernel",
+          "flash_offset": 7536640,
+          "length": 8388608,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "dtb0",
+          "flash_offset": 15925248,
+          "length": 65536,
+          "upgrade": 1,
+          "payload_size": 19328,
+          "payload_sha256": "f469716d6f9df3d30058b4b5744436968fa71b3563698133e96bae63ec4ed7dc"
+        },
+        {
+          "name": "dtb1",
+          "flash_offset": 15990784,
+          "length": 65536,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "userapp0",
+          "flash_offset": 16056320,
+          "length": 13631488,
+          "upgrade": 1,
+          "payload_size": 10217532,
+          "payload_sha256": "74520e3b6d2c013443d8c08100449f68e9131dcc2dbccd76101a60c6d413f0b3"
+        },
+        {
+          "name": "userapp1",
+          "flash_offset": 29687808,
+          "length": 13631488,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "uiapp",
+          "flash_offset": 43319296,
+          "length": 15728640,
+          "upgrade": 1,
+          "payload_size": 15146680,
+          "payload_sha256": "aac502436e93f2f21baea2576db3af0f6d92d619756ca1c5e966afdac3c5c8e2"
+        },
+        {
+          "name": "a7_rtos",
+          "flash_offset": 59047936,
+          "length": 6291456,
+          "upgrade": 1,
+          "payload_size": 4776124,
+          "payload_sha256": "d579f1e478f24ae0744f11deaa04b3bb466eba67d8f50896ba6102d84c8cf973"
+        }
+      ],
+      "segments": [
+        {
+          "index": 0,
+          "img_offset": 591404,
+          "flash_offset": 5832704,
+          "compressed_size": 5181,
+          "decompressed_size": 27939
+        },
+        {
+          "index": 1,
+          "img_offset": 596585,
+          "flash_offset": 5963776,
+          "compressed_size": 153763,
+          "decompressed_size": 153184
+        },
+        {
+          "index": 2,
+          "img_offset": 750348,
+          "flash_offset": 6488064,
+          "compressed_size": 337724,
+          "decompressed_size": 503904
+        },
+        {
+          "index": 3,
+          "img_offset": 1088072,
+          "flash_offset": 15925248,
+          "compressed_size": 6887,
+          "decompressed_size": 19328
+        },
+        {
+          "index": 4,
+          "img_offset": 1094959,
+          "flash_offset": 16056320,
+          "compressed_size": 4157459,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 5,
+          "img_offset": 5252418,
+          "flash_offset": 20250624,
+          "compressed_size": 4208981,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 6,
+          "img_offset": 9461399,
+          "flash_offset": 24444928,
+          "compressed_size": 1834227,
+          "decompressed_size": 1828924
+        },
+        {
+          "index": 7,
+          "img_offset": 11295626,
+          "flash_offset": 43319296,
+          "compressed_size": 4210205,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 8,
+          "img_offset": 15505831,
+          "flash_offset": 47513600,
+          "compressed_size": 4210231,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 9,
+          "img_offset": 19716062,
+          "flash_offset": 51707904,
+          "compressed_size": 4210214,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 10,
+          "img_offset": 23926276,
+          "flash_offset": 55902208,
+          "compressed_size": 2573488,
+          "decompressed_size": 2563768
+        },
+        {
+          "index": 11,
+          "img_offset": 26499764,
+          "flash_offset": 59047936,
+          "compressed_size": 2523027,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 12,
+          "img_offset": 29022791,
+          "flash_offset": 63242240,
+          "compressed_size": 215361,
+          "decompressed_size": 581820
+        }
+      ]
+    },
+    "mini": {
+      "file": "extracted/Firmware_\u56fa\u4ef6/AvatarMini_Gnd_39.44.18.img",
+      "file_size": 29241266,
+      "file_sha256": "e30324867b05e2a6185133c049474066de8ad41e0482a9627d8c5910ce076628",
+      "sdk_version": "sirius-0.0.0.1",
+      "header_version": 4,
+      "compressed": 1,
+      "object_version": 1,
+      "depend_version": 0,
+      "partitions": [
+        {
+          "name": "factory",
+          "flash_offset": 65536,
+          "length": 2097152,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "logo",
+          "flash_offset": 2162688,
+          "length": 3670016,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "env0",
+          "flash_offset": 5832704,
+          "length": 65536,
+          "upgrade": 1,
+          "payload_size": 27939,
+          "payload_sha256": "1748f4c0ffc85110fad3263d57fefd9800bfbc2442edf16966f53c73bff2741f"
+        },
+        {
+          "name": "env1",
+          "flash_offset": 5898240,
+          "length": 65536,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "optee0",
+          "flash_offset": 5963776,
+          "length": 262144,
+          "upgrade": 1,
+          "payload_size": 153184,
+          "payload_sha256": "4e6919dd17f4ef59a0c641d612cbe69ab7605bc6abae0964379526fb96a8648f"
+        },
+        {
+          "name": "optee1",
+          "flash_offset": 6225920,
+          "length": 262144,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "uboot0",
+          "flash_offset": 6488064,
+          "length": 524288,
+          "upgrade": 1,
+          "payload_size": 503904,
+          "payload_sha256": "97ffa4af38ecc1969aa92403c7aa5ad1c4fb761cbb034be512a92b59ed00b0f8"
+        },
+        {
+          "name": "uboot1",
+          "flash_offset": 7012352,
+          "length": 524288,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "kernel",
+          "flash_offset": 7536640,
+          "length": 8388608,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "dtb0",
+          "flash_offset": 15925248,
+          "length": 65536,
+          "upgrade": 1,
+          "payload_size": 19328,
+          "payload_sha256": "f469716d6f9df3d30058b4b5744436968fa71b3563698133e96bae63ec4ed7dc"
+        },
+        {
+          "name": "dtb1",
+          "flash_offset": 15990784,
+          "length": 65536,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "userapp0",
+          "flash_offset": 16056320,
+          "length": 13631488,
+          "upgrade": 1,
+          "payload_size": 10216484,
+          "payload_sha256": "62d119ed50f7d036d11102b87adbf66249d5eaa37ea322a19a7128f516b31560"
+        },
+        {
+          "name": "userapp1",
+          "flash_offset": 29687808,
+          "length": 13631488,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "uiapp",
+          "flash_offset": 43319296,
+          "length": 15728640,
+          "upgrade": 1,
+          "payload_size": 15146680,
+          "payload_sha256": "b90d07ec9e4d944ee30cac65c732dcd0a576d1a4f08906ee62d8996d64bc2e4b"
+        },
+        {
+          "name": "a7_rtos",
+          "flash_offset": 59047936,
+          "length": 6291456,
+          "upgrade": 1,
+          "payload_size": 4776124,
+          "payload_sha256": "544ea077ee61a9ae9c066b107d0aaab391231215d9e5a110bff859ef6cb3ea6b"
+        }
+      ],
+      "segments": [
+        {
+          "index": 0,
+          "img_offset": 591404,
+          "flash_offset": 5832704,
+          "compressed_size": 5181,
+          "decompressed_size": 27939
+        },
+        {
+          "index": 1,
+          "img_offset": 596585,
+          "flash_offset": 5963776,
+          "compressed_size": 153763,
+          "decompressed_size": 153184
+        },
+        {
+          "index": 2,
+          "img_offset": 750348,
+          "flash_offset": 6488064,
+          "compressed_size": 337724,
+          "decompressed_size": 503904
+        },
+        {
+          "index": 3,
+          "img_offset": 1088072,
+          "flash_offset": 15925248,
+          "compressed_size": 6887,
+          "decompressed_size": 19328
+        },
+        {
+          "index": 4,
+          "img_offset": 1094959,
+          "flash_offset": 16056320,
+          "compressed_size": 4157262,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 5,
+          "img_offset": 5252221,
+          "flash_offset": 20250624,
+          "compressed_size": 4208652,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 6,
+          "img_offset": 9460873,
+          "flash_offset": 24444928,
+          "compressed_size": 1833752,
+          "decompressed_size": 1827876
+        },
+        {
+          "index": 7,
+          "img_offset": 11294625,
+          "flash_offset": 43319296,
+          "compressed_size": 4210221,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 8,
+          "img_offset": 15504846,
+          "flash_offset": 47513600,
+          "compressed_size": 4210235,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 9,
+          "img_offset": 19715081,
+          "flash_offset": 51707904,
+          "compressed_size": 4210213,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 10,
+          "img_offset": 23925294,
+          "flash_offset": 55902208,
+          "compressed_size": 2573488,
+          "decompressed_size": 2563768
+        },
+        {
+          "index": 11,
+          "img_offset": 26498782,
+          "flash_offset": 59047936,
+          "compressed_size": 2523027,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 12,
+          "img_offset": 29021809,
+          "flash_offset": 63242240,
+          "compressed_size": 215361,
+          "decompressed_size": 581820
+        }
+      ]
+    },
+    "se": {
+      "file": "extracted/Firmware_\u56fa\u4ef6/AvatarSE_Gnd_39.44.18.img",
+      "file_size": 27720411,
+      "file_sha256": "4fcbdd904f557d7fad24e39e6b274677cba82f3c612bb48f7daabc90aff03ad1",
+      "sdk_version": "sirius-0.0.0.1",
+      "header_version": 4,
+      "compressed": 1,
+      "object_version": 1,
+      "depend_version": 0,
+      "partitions": [
+        {
+          "name": "factory",
+          "flash_offset": 65536,
+          "length": 2097152,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "logo",
+          "flash_offset": 2162688,
+          "length": 3670016,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "env0",
+          "flash_offset": 5832704,
+          "length": 65536,
+          "upgrade": 1,
+          "payload_size": 27939,
+          "payload_sha256": "1748f4c0ffc85110fad3263d57fefd9800bfbc2442edf16966f53c73bff2741f"
+        },
+        {
+          "name": "env1",
+          "flash_offset": 5898240,
+          "length": 65536,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "optee0",
+          "flash_offset": 5963776,
+          "length": 262144,
+          "upgrade": 1,
+          "payload_size": 153184,
+          "payload_sha256": "4e6919dd17f4ef59a0c641d612cbe69ab7605bc6abae0964379526fb96a8648f"
+        },
+        {
+          "name": "optee1",
+          "flash_offset": 6225920,
+          "length": 262144,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "uboot0",
+          "flash_offset": 6488064,
+          "length": 524288,
+          "upgrade": 1,
+          "payload_size": 503904,
+          "payload_sha256": "244e807a058313e0306a956ef335d9cd8fcae51d9632efc8a0577b8264ee05e9"
+        },
+        {
+          "name": "uboot1",
+          "flash_offset": 7012352,
+          "length": 524288,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "kernel",
+          "flash_offset": 7536640,
+          "length": 8388608,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "dtb0",
+          "flash_offset": 15925248,
+          "length": 65536,
+          "upgrade": 1,
+          "payload_size": 19300,
+          "payload_sha256": "a657cf94161f166cb610510838818c4cd439613b5b0eda83f8aa3b0c85386784"
+        },
+        {
+          "name": "dtb1",
+          "flash_offset": 15990784,
+          "length": 65536,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "userapp0",
+          "flash_offset": 16056320,
+          "length": 13631488,
+          "upgrade": 1,
+          "payload_size": 8701492,
+          "payload_sha256": "8ee4f5137a106562eb32976fe7b7ba0b3814fcbf3a180887263621ecb2a796df"
+        },
+        {
+          "name": "userapp1",
+          "flash_offset": 29687808,
+          "length": 13631488,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "uiapp",
+          "flash_offset": 43319296,
+          "length": 15728640,
+          "upgrade": 1,
+          "payload_size": 15146680,
+          "payload_sha256": "5efbf74e476359940951d7592e03a2d2f21edda999724b8d8b20550286fbbc79"
+        },
+        {
+          "name": "a7_rtos",
+          "flash_offset": 59047936,
+          "length": 6291456,
+          "upgrade": 1,
+          "payload_size": 4776124,
+          "payload_sha256": "d3d6ed9ddebde070cd232212d5dc7b8d5f99e2db4f2b05c418f89802973463a6"
+        }
+      ],
+      "segments": [
+        {
+          "index": 0,
+          "img_offset": 591404,
+          "flash_offset": 5832704,
+          "compressed_size": 5181,
+          "decompressed_size": 27939
+        },
+        {
+          "index": 1,
+          "img_offset": 596585,
+          "flash_offset": 5963776,
+          "compressed_size": 153763,
+          "decompressed_size": 153184
+        },
+        {
+          "index": 2,
+          "img_offset": 750348,
+          "flash_offset": 6488064,
+          "compressed_size": 337724,
+          "decompressed_size": 503904
+        },
+        {
+          "index": 3,
+          "img_offset": 1088072,
+          "flash_offset": 15925248,
+          "compressed_size": 6868,
+          "decompressed_size": 19300
+        },
+        {
+          "index": 4,
+          "img_offset": 1094940,
+          "flash_offset": 16056320,
+          "compressed_size": 4156516,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 5,
+          "img_offset": 5251456,
+          "flash_offset": 20250624,
+          "compressed_size": 4208278,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 6,
+          "img_offset": 9459734,
+          "flash_offset": 24444928,
+          "compressed_size": 314058,
+          "decompressed_size": 312884
+        },
+        {
+          "index": 7,
+          "img_offset": 9773792,
+          "flash_offset": 43319296,
+          "compressed_size": 4210205,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 8,
+          "img_offset": 13983997,
+          "flash_offset": 47513600,
+          "compressed_size": 4210231,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 9,
+          "img_offset": 18194228,
+          "flash_offset": 51707904,
+          "compressed_size": 4210213,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 10,
+          "img_offset": 22404441,
+          "flash_offset": 55902208,
+          "compressed_size": 2573488,
+          "decompressed_size": 2563768
+        },
+        {
+          "index": 11,
+          "img_offset": 24977929,
+          "flash_offset": 59047936,
+          "compressed_size": 2523027,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 12,
+          "img_offset": 27500956,
+          "flash_offset": 63242240,
+          "compressed_size": 215359,
+          "decompressed_size": 581820
+        }
+      ]
+    },
+    "sky": {
+      "file": "extracted/Firmware_\u56fa\u4ef6/Avatar_Sky_39.44.18.img",
+      "file_size": 37090751,
+      "file_sha256": "d764a02b36da0764539f5715ab4b13687b2ddb56cf2cb2e9c75343019e78c67b",
+      "sdk_version": "sirius-0.0.0.1",
+      "header_version": 4,
+      "compressed": 1,
+      "object_version": 1,
+      "depend_version": 0,
+      "partitions": [
+        {
+          "name": "factory",
+          "flash_offset": 524288,
+          "length": 4194304,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "env0",
+          "flash_offset": 4718592,
+          "length": 524288,
+          "upgrade": 1,
+          "payload_size": 28763,
+          "payload_sha256": "bb468741aba26fe48b958841c9964b7ae63c31ac02e597b4483fa7836d49b83c"
+        },
+        {
+          "name": "env1",
+          "flash_offset": 5242880,
+          "length": 524288,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "optee0",
+          "flash_offset": 5767168,
+          "length": 524288,
+          "upgrade": 1,
+          "payload_size": 153184,
+          "payload_sha256": "4e6919dd17f4ef59a0c641d612cbe69ab7605bc6abae0964379526fb96a8648f"
+        },
+        {
+          "name": "optee1",
+          "flash_offset": 6291456,
+          "length": 524288,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "uboot0",
+          "flash_offset": 6815744,
+          "length": 524288,
+          "upgrade": 1,
+          "payload_size": 388224,
+          "payload_sha256": "0444ca36c3ed0b594b94de18531c4c11608e2105a1a640073087c6156a997bdc"
+        },
+        {
+          "name": "uboot1",
+          "flash_offset": 7340032,
+          "length": 524288,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "kernel0",
+          "flash_offset": 7864320,
+          "length": 8388608,
+          "upgrade": 1,
+          "payload_size": 7726704,
+          "payload_sha256": "1a1a6669c8e8651a9639c848dd26a5e607ae27a705790c122ea96a403b61d637"
+        },
+        {
+          "name": "kernel1",
+          "flash_offset": 16252928,
+          "length": 8388608,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "dtb0",
+          "flash_offset": 24641536,
+          "length": 524288,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "dtb1",
+          "flash_offset": 25165824,
+          "length": 524288,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "userapp0",
+          "flash_offset": 25690112,
+          "length": 134217728,
+          "upgrade": 1,
+          "payload_size": 47517696,
+          "payload_sha256": "30f0fca783dc17f0a9cd1e1fb5d54a33bdd1440e5370d1cf6505c7e64e500e8b"
+        },
+        {
+          "name": "userapp1",
+          "flash_offset": 159907840,
+          "length": 134217728,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "a7_rtos0",
+          "flash_offset": 294125568,
+          "length": 10485760,
+          "upgrade": 1,
+          "payload_size": 4890428,
+          "payload_sha256": "0b8e345d95ad5fe0eb88c3bfcb9796cd0bc68eec307e44c8215d8f2464997076"
+        },
+        {
+          "name": "a7_rtos1",
+          "flash_offset": 304611328,
+          "length": 10485760,
+          "upgrade": 0,
+          "payload_present": false
+        },
+        {
+          "name": "record",
+          "flash_offset": 315097088,
+          "length": 1024,
+          "upgrade": 0,
+          "payload_present": false
+        }
+      ],
+      "segments": [
+        {
+          "index": 0,
+          "img_offset": 526112,
+          "flash_offset": 4718592,
+          "compressed_size": 5184,
+          "decompressed_size": 28763
+        },
+        {
+          "index": 1,
+          "img_offset": 531296,
+          "flash_offset": 5767168,
+          "compressed_size": 153763,
+          "decompressed_size": 153184
+        },
+        {
+          "index": 2,
+          "img_offset": 685059,
+          "flash_offset": 6815744,
+          "compressed_size": 277518,
+          "decompressed_size": 388224
+        },
+        {
+          "index": 3,
+          "img_offset": 962577,
+          "flash_offset": 7864320,
+          "compressed_size": 4202417,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 4,
+          "img_offset": 5164994,
+          "flash_offset": 12058624,
+          "compressed_size": 3543956,
+          "decompressed_size": 3532400
+        },
+        {
+          "index": 5,
+          "img_offset": 8708950,
+          "flash_offset": 25690112,
+          "compressed_size": 23076,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 6,
+          "img_offset": 8732026,
+          "flash_offset": 29884416,
+          "compressed_size": 1623632,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 7,
+          "img_offset": 10355658,
+          "flash_offset": 34078720,
+          "compressed_size": 4171628,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 8,
+          "img_offset": 14527286,
+          "flash_offset": 38273024,
+          "compressed_size": 4167457,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 9,
+          "img_offset": 18694743,
+          "flash_offset": 42467328,
+          "compressed_size": 3142028,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 10,
+          "img_offset": 21836771,
+          "flash_offset": 46661632,
+          "compressed_size": 301411,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 11,
+          "img_offset": 22138182,
+          "flash_offset": 50855936,
+          "compressed_size": 326046,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 12,
+          "img_offset": 22464228,
+          "flash_offset": 55050240,
+          "compressed_size": 2184464,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 13,
+          "img_offset": 24648692,
+          "flash_offset": 59244544,
+          "compressed_size": 3085441,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 14,
+          "img_offset": 27734133,
+          "flash_offset": 63438848,
+          "compressed_size": 3267248,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 15,
+          "img_offset": 31001381,
+          "flash_offset": 67633152,
+          "compressed_size": 2541781,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 16,
+          "img_offset": 33543162,
+          "flash_offset": 71827456,
+          "compressed_size": 965020,
+          "decompressed_size": 1380352
+        },
+        {
+          "index": 17,
+          "img_offset": 34508182,
+          "flash_offset": 294125568,
+          "compressed_size": 2363943,
+          "decompressed_size": 4194304
+        },
+        {
+          "index": 18,
+          "img_offset": 36872125,
+          "flash_offset": 298319872,
+          "compressed_size": 214530,
+          "decompressed_size": 696124
+        }
+      ]
+    }
+  },
+  "identical_partition_groups": [
+    {
+      "partition": "optee0",
+      "images": [
+        "v1",
+        "x",
+        "lite",
+        "mini",
+        "se",
+        "sky"
+      ],
+      "sha256": "4e6919dd17f4ef59a0c641d612cbe69ab7605bc6abae0964379526fb96a8648f"
+    }
+  ]
+}

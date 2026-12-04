@@ -1,0 +1,41 @@
+# OpenSnail analysis index
+
+Reverse-engineering notes for the Walksnail Avatar HD Goggles V1
+(`Avatar_Gnd_39.44.18.img`, board type 0). Each document separates confirmed
+findings from inferences and cites file paths, addresses or command output.
+
+| Document | Contents |
+|---|---|
+| `bootchain.md` | ROM -> SPL -> U-Boot -> Linux -> rcS -> `run.sh`; partition map; GPT/`part_info`; trust boundaries |
+| `baseband-rtos.md` | `a7_rtos` image format, `boot_assist` loading, CPU 3 start, why custom RTOS is feasible |
+| `baseband-cli.md` | 46 RTOS baseband CLI commands, RF/BB register access, what `bb_dump` saves |
+| `device-bootlog.md` | live V1 boot log: build mismatch vs OTA, kernel MTD layout, SPL nonsec load |
+| `alpha-bootlog.md` | annotated alpha (20.22.4) UART boot log: root shell, boot chain, alpha vs 39.x partition layout, SD OTA verify, DVR MP4 surface |
+| `ota-signature.md` | OTRA signature = raw RSA (e=65537, SHA-256 over payload from 0x160); verifier tool |
+| `old-firmware-root.md` | old-firmware root hashes; alpha 20.22.4 root = `artosyn` |
+| `password-cracking.md` | crack targets, completed spaces, running/queued jobs |
+| `a7_rtos-symbols.tsv` | 9224 name/reference rows recovered from `a7_rtos.bin` |
+| `a7_rtos-idents.tsv` | 4629 identifier-like names with approximate function addresses |
+| `userspace-inventory.md` | ELF inventory of `work/fs/userapp` binaries, libraries and modules |
+| `firmware-inventory.md` / `.json` | Partition offsets, sizes, hashes and variant differences across V1/X/Lite/Mini/SE/Sky |
+| `qemu.md` | QEMU status: stock kernel boots on the custom `-M artosyn` machine to late init (RTOS/ICC-blocked); user-mode emulation and virtual devices |
+| `sd-boot.md` | booting a custom initramfs/userland from the SD card via U-Boot (no flash): uImage ramdisk, `initrd_high`, uncompressed cpio, `rdinit=` |
+| `exploit-surface.md` | boot-time root parsing of removable media: `/record` inputs, call graph, boundedness, the `fpv_get_freq_table` stack-smash, MP4/FFmpeg vector, virtual-card testing |
+| `rf-signal-chain.md` | RF8003 SPI pair, baseband register space, evidence for/against raw sample access |
+| `rf-reassessment.md` | rigorous RF feasibility: exact silicon (AR9201 + AR8003/AR8003S 2-chain), full PHY spec (2.4/5.8 GHz, 1.25–40 MHz, BPSK–256QAM, LDPC/HARQ, TX2/RX4), incompatibility with DJI O3/O4, RubyFPV, OpenIPC/WFB‑NG, analog impossibility, evidence/confidence table |
+| `userspace-video.md` | video/display/UI pipeline, device nodes, DBus interfaces, instrumentation points |
+| `plugin-video-api.md` | plugin-facing video surface: lowdelay D-Bus signatures, mcam method list, TCP 6222 command server, recording/overlay paths, capability matrix, confidence table |
+| `baseband-interface.md` | Linux <-> A7 RTOS interface: `/dev/baseband` ioctls, command/RPC envelopes, ICC memory and mailbox |
+
+Supporting host tooling lives in `tools/`:
+
+| Tool | Purpose |
+|---|---|
+| `tools/armdis.py` | ARM/Thumb disassembler for ELF or raw images |
+| `tools/rtosmap.py` | Map RTOS string names to code references and function starts |
+| `tools/rtos_names.py` | Dump the full RTOS name/reference table |
+| `tools/patch-kernel-root.py` | Patch the root md5crypt hash in an Artosyn uImage kernel (nested LZ4 literals), recompute uImage CRCs, and deep-verify the decoded initramfs passwd |
+
+Raw work products (not committed) are under `work/`: extracted partitions,
+decompressed firmware trees, `vmlinux.bin`, `a7_rtos.bin`, `uboot.bin`, the
+built `userapp` JFFS2 images and the QEMU test sysroot.
