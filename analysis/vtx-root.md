@@ -1,0 +1,76 @@
+# Walksnail 1S VTX V2 root/access notes
+
+Target: Walksnail Avatar HD 1S VTX V2 (firmware 39.44.15, damaged PA), used as
+a disposable fuzzing/root target instead of the goggles.
+
+## What the VTX is
+
+- USB composite gadget `1d6b:0104`: RNDIS (192.168.3.100), HID, mass storage
+  (the SD card, 7 GiB exFAT).
+- SSH is **dropbear** on port 22. Root password hash is the old Sky default:
+  `$1$ShTcuFXK$uvha4kRPm.fu7REVAQLNt1` (same as the 23.23.4/Sky kernels).
+  `artosyn`/`artisan` are ruled out; not in rockyou.
+- Rootfs is an LZ4/cpio initramfs inside `kernel0.img`; userapp is **ext4**
+  (`work/sky394415/userapp0.img`), not JFFS2 like the goggles.
+- `/factory/authorized_keys` is copied to `/root/.ssh` and dropbear restarted by
+  `factory_mount.sh` — a supported root-key path if the factory partition can
+  be written.
+
+## Update paths (and why the SD attempt did nothing)
+
+1. `/etc/poweron-upgrade.sh` scans `/media/<dev>/` for the fixed name
+   `artosyn-upgrade-sirius-0.0.0.1.img`, compares versions, and uses
+   `artosyn_upgrade -c` (reboot into clean system). **It is only called from
+   `start_hdvr.sh` / `start_rwmdvr.sh`.** The VTX uses `gAPP=ipcamera`
+   (`product_profile.sh`), so this path never runs on the VTX.
+2. Clean-system mode is selected by `/usrdata/sirius-clean-system-flag` or
+   `/local/sirius-clean-system-flag` (`whether-normal-system.sh`, and the VTX
+   `run.sh` line 148). It mounts the SD (`enumerate_sd_mount.sh`) and runs
+   `/etc/init.d/start_clean_system.sh`:
+   - `cp /local/usr/bin/ar_fpv_upgrade /tmp`
+   - `/tmp/ar_fpv_upgrade -r 1 -v $BOARD_VER &`
+3. `ar_fpv_upgrade` scans `/media` for `Avatar_Sky_*`/`Avatar_Gnd_*` + `.img`,
+   verifies/flashes the image, then runs:
+
+   ```c
+   sprintf(buf, "chmod +w %s; sync", path); system(buf);
+   sprintf(buf, "rm -rf %s", path);          system(buf);
+   ```
+
+   The path contains the SD filename, so a crafted filename is a root command
+   injection. The version parser only validates the first three numeric fields
+   and ignores an extra `.` field; the scanner requires `Avatar_Sky_` prefix and
+   `.img` suffix.
+4. The clean-system flag is created by `artosyn_upgrade -c` (enter clean system)
+   or by the app/OTA update. The physical button hold should create/enter that
+   mode; the exact timing is still to be confirmed on hardware.
+
+## Prepared SD card
+
+Root of the VTX SD card:
+
+- `artosyn-upgrade-sirius-0.0.0.1.img` — official VTX 39.44.18 (version
+  trigger for `poweron-upgrade.sh`, but that path is not active on the VTX)
+- `Avatar_Sky_39.44.18.;cd ..;cd ..;cd ..;cd media;cd mmcblk1p1;sh x;.img` —
+  official 39.44.18 content with the injection filename (the extra `.` after
+  `18` keeps the version parser happy)
+- `x` — sets root's password field to the known `artosyn` hash in `/etc/passwd`
+  and `sleep 600` to hold the updater, then syncs
+- `fpv_factory_upgrade_mode.txt` — factory-mode marker
+
+Result of a normal power cycle: **card untouched**, VTX still 39.44.15, SSH
+still rejects. The updater never ran.
+
+## Next steps
+
+1. **Button/clean-system**: power the VTX off, hold the update/bind button,
+   apply power, keep holding 8-10 s, release. If it enters clean system, the
+   SD is mounted and `ar_fpv_upgrade` runs the prepared injection; then SSH
+   `root` / `artosyn` before the `sleep 600` expires.
+2. If that does not work, try the app/OTA path (goggles or Walksnail app) or
+   the USB HID control channel to set the clean-system flag.
+3. Meanwhile: md5crypt cracking (`hashcat -m 500`) on the RTX 2060, plus
+   targeted firmware-word and mask attacks; the hash is a fixed vendor default,
+   not per-device.
+4. With root (via injection or cracked password), back up the VTX RTOS/factory
+   partitions, then proceed with baseband fuzzing.
