@@ -112,3 +112,66 @@ a known capture path.
 runtime), `/tmp/logdw` is `SOCK_DGRAM`, `/tmp/logd` is `SOCK_STREAM`. No RTOS
 log stream was captured, so a patched image currently has no easy verification
 channel; the serial console is silent after boot.
+
+## Calibration safety and recovery
+
+Backups taken before any register work (local only, `work/` is gitignored):
+
+`work/backups/goggles-20261204-2333/`
+
+| File | Contents |
+|---|---|
+| `bb_factory_cfg.json` | live `/local/factory/baseband/bb_factory_cfg.json` (per-device MAC/config; RF init tables identical to stock) |
+| `baseband_config` | 163-byte baseband selector |
+| `factory_mtd5.bin.gz` | full 2 MiB `factory` MTD partition |
+| `userapp0_mtd16.bin.gz` | full live 13 MiB `userapp0` partition |
+| `a7_rtos_mtd19.bin.gz` | full 6 MiB `a7_rtos` partition |
+| `local_factory.tar.gz` | `/local/factory` tree |
+| `SHA256SUMS.txt` | hashes of all of the above |
+
+**OTP is the only irreversible store.** Linux `test_otp` can write chip-id,
+MAC, codec/CEVA/distance fields; the RTOS symbol table has **no OTP/efuse write
+path** (only a `chipid` read), so `rf_cali` cannot burn OTP by itself. Do not run
+`test_otp write_*` or `bb_cfg` write paths during RF experiments.
+
+RF calibration in the stock RTOS is either volatile registers or
+`bb_factory_cfg.json` (the RTOS has `bb_cmd_file_read` / `bb_cmd_file_write`
+and a `baseband/bb_factory_cfg.json` path). Recovery:
+
+```sh
+# if the JSON changed after an experiment:
+cp /path/to/backup/bb_factory_cfg.json /local/factory/baseband/bb_factory_cfg.json
+sync
+# then power-cycle (reboot command crashes on this device)
+```
+
+If the whole tree is damaged, extract `local_factory.tar.gz` into `/local`.
+Restoring `userapp0_mtd16` is a last resort: it needs U-Boot/SD, because it
+contains the live rootfs. A bad OTP write cannot be undone in software.
+
+Live JSON baseline: `rf_power_offset = 0`, `rf8003*_init_reg` byte-identical to
+stock, so the unit currently uses default RF tables.
+
+## Test hooks (static)
+
+The documented `auxiliary_test`, `sram_dump` and `phy_irq_debug` handlers are
+diagnostic toggles/printers:
+
+- `auxiliary_test` reads `0x606804e0` PHY status bits, calls PHY test helpers
+  (`0x8a072cfc`, `0x8a05a6d4`, `0x8a05a650`) and prints state.
+- `phy_irq_debug` prints IRQ/PHY state through `0x8a018f48` and calls the
+  `0x8a05d0xx` / `0x8a055xxx` debug printers.
+- `sram_dump` toggles a global flag and prints; no copy loop or file write is
+  visible at the handler.
+- The documented `rf_cali` table address resolves to a flag toggle that prints
+  `DATA LEN` / `close_second_rf8003s` strings, not a capture routine; the CLI
+  name-to-handler pairing in `baseband-cli.md` is therefore approximate.
+
+No test hook exposes a sample buffer, DMA route, or ADC window.
+
+## Verdict for path 1
+
+The stock RTOS has no raw-IQ path. A custom image only helps if an undocumented
+AR8003/baseband test mux exists; the static map and the test hooks do not show
+one. Continuing means blind register experimentation, with `bb_factory_cfg.json`
+backed up and OTP off-limits.
