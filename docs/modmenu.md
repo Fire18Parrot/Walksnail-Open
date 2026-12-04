@@ -32,15 +32,23 @@ if the menu crashes.
 
 ## Install
 
-The plugin lives at
-[`plugin-layer/overlay/plugins/examples/modmenu`](https://github.com/Fire18Parrot/OpenSnail/tree/main/plugin-layer/overlay/plugins/examples/modmenu).
-Copy it to `/record/plugins/` and run:
+If the plugin layer is already installed:
 
 ```sh
 pluginctl install /record/plugins/modmenu --enable
 pluginctl start modmenu
 ```
 
-The binaries are static ARM (musl), so no toolchain is needed on the goggles.
-Sources, key mapping and build notes are in the plugin README and
+For a stock `userapp` (no `/local/plugins`), use the SD kit in
+[`flash/modmenu-sd/`](https://github.com/Fire18Parrot/OpenSnail/tree/main/flash/modmenu-sd):
+copy `plugins.tar.gz` and `install-modmenu.sh` to the SD root, then run:
+
+```sh
+sh /record/install-modmenu.sh
+```
+
+The script installs the layer, adds the boot hook to `/local/shell/run.sh`, and
+starts the supervisor. The binaries are static ARM (musl), so no toolchain is
+needed on the goggles. Sources, key mapping and build notes are in the plugin
+README and
 [`analysis/key-input.md`](https://github.com/Fire18Parrot/OpenSnail/blob/main/analysis/key-input.md).
