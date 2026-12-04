@@ -35,7 +35,14 @@ The script:
    `run.sh.bak`) so it survives reboots,
 3. starts the supervisor, which starts `modmenu` (`keymon`).
 
-No reboot is needed. Hold **BACK** for **10 seconds** to open the menu.
+No reboot is needed. Hold **BACK** for **10 seconds** to open the on-screen
+menu, or open the web mod menu over USB:
+
+```
+http://192.168.3.100:8080/
+```
+
+The installer also installs/enables the `webui` plugin.
 
 ## Recover a frozen UI
 

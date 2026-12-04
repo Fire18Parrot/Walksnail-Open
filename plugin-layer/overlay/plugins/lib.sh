@@ -321,7 +321,7 @@ plugin_install() {
         cp -a "$_src/." "$_tmp/" || { printf 'install: copy failed\n' >&2; return 1; }
     else
         case "$_src" in
-            *.tar.gz|*.tgz) tar xzf "$_src" -C "$_tmp" || return 1 ;;
+            *.tar.gz|*.tgz) gzip -dc "$_src" | tar xf - -C "$_tmp" || return 1 ;;
             *.tar) tar xf "$_src" -C "$_tmp" || return 1 ;;
             *) printf 'install: unsupported archive (use .tar.gz/.tgz/.tar)\n' >&2; return 1 ;;
         esac
@@ -583,7 +583,7 @@ plugin_pack() {
     fi
     _parent=$(cd "$_dir/.." && pwd) || return 1
     _base=$(basename "$_dir")
-    if ( cd "$_parent" && tar czf "$_out" "$_base" ); then
+    if ( cd "$_parent" && tar cf - "$_base" | gzip -c > "$_out" ); then
         printf 'packed %s\n' "$_out"
         return 0
     fi
@@ -611,7 +611,7 @@ plugin_run_foreground() {
 control_lock() {
     if command -v flock >/dev/null 2>&1; then
         exec 8>"$RUN_DIR/control.lock" || return 1
-        flock -w 10 8 || return 1
+        flock 8 || return 1
     fi
     return 0
 }

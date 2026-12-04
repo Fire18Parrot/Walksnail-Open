@@ -66,6 +66,7 @@ Shipped examples:
 | `recordwatch` | logs new media under `/record` and warns on low free space |
 | `bootreport` | one-shot system report (kernel, mtd, mounts, modules, plugins) |
 | `modmenu` | hold BACK 10 s for an on-screen plugin/file/script menu; persistent key daemon |
+| `webui` | browser UI over USB: plugin control, file browser, script runner, logs |
 
 ---
 

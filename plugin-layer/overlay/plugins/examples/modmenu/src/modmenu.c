@@ -208,8 +208,7 @@ static void draw_text_clip(struct canvas *c, int x, int y, const char *s, int sc
 
 static int read_key(void)
 {
-    uint32_t raw = adc_raw(6);
-    return key_from_value(adc_scale(raw));
+    return key_from_value(adc_scale(adc_raw(6)));
 }
 
 static int poll_key(void)
@@ -791,7 +790,7 @@ int main(int argc, char **argv)
     FILE *pf = fopen("/tmp/modmenu.pid", "w");
     if (pf) { fprintf(pf, "%d\n", (int)getpid()); fclose(pf); }
 
-    stop_ui();
+    /* Keep GlassesUI running: it owns the panel display stream. */
 
     struct fb fb;
     if (fb_open(&fb) != 0) {
@@ -807,7 +806,11 @@ int main(int argc, char **argv)
     /* Do not let the still-held BACK key close the menu immediately. */
     wait_release(3000);
 
-    int nbuf = (fb.var.yres_virtual >= 2 * fb.var.yres) ? 2 : 1;
+    int nbuf = fb.var.yres_virtual / fb.var.yres;
+    if (nbuf < 1) nbuf = 1;
+    if (nbuf > 3) nbuf = 3;
+    int target = 0;
+    unsigned int orig_yoff = fb.var.yoffset;
     uint64_t last_draw = 0, last_key = now_ms();
 
     while (running) {
@@ -817,21 +820,40 @@ int main(int argc, char **argv)
             handle_key(k);
             last_draw = 0;
         }
-        if (now_ms() - last_key > 120000) {
+        if (now_ms() - last_key > 600000) {
             fprintf(stderr, "modmenu: idle timeout\n");
             break;
         }
-        if (last_draw == 0 || now_ms() - last_draw > 1500) {
+        /* Keep the panel stream alive even when the menu is static. */
+        {
+            static int flip = 0;
+            struct fb_var_screeninfo pv = fb.var;
+            pv.activate = FB_ACTIVATE_NOW;
+            pv.yoffset = (flip++ & 1) ? fb.var.yres : 0;
+            ioctl(fb.fd, FBIOPAN_DISPLAY, &pv);
+        }
+        if (last_draw == 0 || now_ms() - last_draw > 100) {
             for (int b = 0; b < nbuf; b++) {
                 struct canvas c;
                 canvas_from_fb(&c, &fb, b);
                 draw_frame(&c);
             }
+            msync(fb.map, fb.maplen, MS_SYNC);
+            struct fb_var_screeninfo v = fb.var;
+            v.yoffset = target * v.yres;
+            v.activate = FB_ACTIVATE_NOW;
+            if (ioctl(fb.fd, FBIOPAN_DISPLAY, &v) != 0)
+                fprintf(stderr, "modmenu: FBIOPAN_DISPLAY: %s\n", strerror(errno));
             last_draw = now_ms();
         }
         usleep(40000);
     }
 
+    struct fb_var_screeninfo v = fb.var;
+    v.yoffset = orig_yoff;
+    v.activate = FB_ACTIVATE_NOW;
+    msync(fb.map, fb.maplen, MS_SYNC);
+    ioctl(fb.fd, FBIOPAN_DISPLAY, &v);
     restore_ui();
     munmap(fb.map, fb.maplen);
     close(fb.fd);

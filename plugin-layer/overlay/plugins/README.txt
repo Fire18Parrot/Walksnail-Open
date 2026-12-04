@@ -23,6 +23,7 @@ Layout
     examples/recordwatch/  new DVR media + low-space watcher
     examples/bootreport/   one-shot system report for support
     examples/modmenu/      hold BACK 10s -> on-screen plugin/file/script menu
+    examples/webui/        browser UI over USB: plugins, files, run .sh
     <id>/plugin.conf       installed plugin manifest
     <id>/start.sh          foreground entry point
     <id>/stop.sh           optional graceful stop hook

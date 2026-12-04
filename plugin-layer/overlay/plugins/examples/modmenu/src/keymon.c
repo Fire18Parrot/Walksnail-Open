@@ -191,39 +191,43 @@ int main(int argc, char **argv)
     adc = m;
     fprintf(stderr, "keymon: watching ADC channel 6, BACK hold %d ms\n", HOLD_MS);
 
-    int candidate = KEY_NONE, stable = 0, accepted = KEY_NONE;
-    int fired = 0;
-    uint64_t since = now_ms();
-
+    int last_key = -1;
+    int back_active = 0, fired = 0;
+    uint64_t back_start = 0, back_last = 0;
     uint64_t last_wd = now_ms();
+
     while (running) {
-        if (now_ms() - last_wd > 2000) {
+        uint64_t t = now_ms();
+        if (t - last_wd > 2000) {
             watchdog();
-            last_wd = now_ms();
+            last_wd = t;
         }
         uint32_t raw = adc_raw(6);
         uint32_t val = adc_scale(raw);
         int k = key_from_value(val);
 
-        if (k == candidate) {
-            if (stable < STABLE_POLLS)
-                stable++;
-        } else {
-            candidate = k;
-            stable = 1;
+        if (k != last_key) {
+            fprintf(stderr, "keymon: key=%d (raw=%u scaled=%u)\n", k, raw, val);
+            last_key = k;
         }
 
-        if (stable >= STABLE_POLLS && candidate != accepted) {
-            accepted = candidate;
-            since = now_ms();
-            fprintf(stderr, "keymon: key=%d (raw=%u scaled=%u)\n", accepted, raw, val);
-            if (accepted != KEY_BACK)
-                fired = 0;
-        }
-
-        if (accepted == KEY_BACK && !fired && now_ms() - since >= HOLD_MS) {
-            fired = 1;
-            launch();
+        /* The stock service and this daemon share the ADC; samples flicker
+         * between the key and "none". Keep BACK active across short gaps. */
+        if (k == KEY_BACK) {
+            if (!back_active) {
+                back_active = 1;
+                back_start = t;
+                fprintf(stderr, "keymon: BACK down\n");
+            }
+            back_last = t;
+            if (!fired && t - back_start >= HOLD_MS) {
+                fired = 1;
+                launch();
+            }
+        } else if (back_active && t - back_last > 1500) {
+            back_active = 0;
+            fired = 0;
+            fprintf(stderr, "keymon: BACK up\n");
         }
 
         usleep(POLL_MS * 1000);

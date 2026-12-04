@@ -14,7 +14,7 @@ SRC=${1:-/record/plugins.tar.gz}
 [ -d /local ] || { echo "/local not mounted" >&2; exit 1; }
 
 mkdir -p /local/plugins
-tar xzf "$SRC" -C /local
+gzip -dc "$SRC" | tar xf - -C /local
 chmod 755 /local/plugins/pluginctl /local/plugins/supervisor.sh 2>/dev/null || true
 chmod 755 /local/plugins/examples/*/*.sh 2>/dev/null || true
 
@@ -29,6 +29,10 @@ if ! grep -q 'pluginctl boot' /local/shell/run.sh 2>/dev/null; then
     mv -f /local/shell/run.sh.new /local/shell/run.sh
     chmod 755 /local/shell/run.sh
     echo "added plugin hook to /local/shell/run.sh"
+fi
+
+if [ -d /local/plugins/examples/webui ]; then
+    /local/plugins/pluginctl install /local/plugins/examples/webui --enable
 fi
 
 /local/plugins/pluginctl boot 0 0
