@@ -49,6 +49,16 @@ parts:
 - `AR8001` — the *baseband* DSP that partnered AR8003 in DJI-era Lightbridge;
   the V1's baseband is integrated in the AR9201.
 
+**[I] Naming note: AR8211 is an SoC sibling, not the V1 RF part.** Public
+sources (Mads Tech wiki, sUAS News) write the Avatar chipset as
+"AR9201/AR8211" and describe the newer AR8211 as having "H265 and 4K30
+capabilities" - an application-processor/video-codec feature set, not an RF
+transceiver. No extracted Avatar firmware (V1 ground, X, Sky, Lite, Mini, SE,
+old, alpha) contains an `AR8211` string; every one identifies `AR9201`
+(DTB `artosyn,sirius-9201-smart-usbcam`) and names `AR8003`/`AR8003S` for the
+radio. Treat AR8211 as a sibling SoC variant (or package marking) unless a
+board photo or datasheet proves otherwise; it is not the V1's RF front end.
+
 **[C] The two AR8003 variants are two MIMO chains, not two bands.**
 `rf8003_init` and `rf8003s_init` both program the baseband chip-select register
 `0x606800c0` (`bic/orr` on bits `0x80000`/`0xc0000`), and the firmware logs
