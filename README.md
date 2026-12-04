@@ -21,6 +21,12 @@ FPV reception is one possible feature, not the only one.
 - Plugin layer implemented under `plugin-layer/` and installed into the
   extracted `userapp` tree; a full partition-sized JFFS2 image has been built
   and round-tripped.
+- Standalone on-screen mod menu (`modmenu` plugin): hold BACK to draw a
+  plugin/file/script menu over the live UI. Keys are sniffed from
+  `fpv_grd_service`'s loopback UDP packets; the ADC and stock UI are untouched.
+  See [`docs/modmenu.md`](docs/modmenu.md).
+- Browser mod menu (`webui` plugin) over the USB/RNDIS link; see
+  [`docs/webui.md`](docs/webui.md).
 - One-time flash procedure documented in `flash/README.md`.
 
 ## Layout
