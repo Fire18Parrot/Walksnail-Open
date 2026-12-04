@@ -3,11 +3,12 @@ layout: page
 title: Mod menu
 ---
 
-Hold **BACK** on the goggles for **10 seconds** to open an on-screen menu.
+Hold **BACK** on the goggles until the long-press fires (about 1–2 seconds) to
+open an on-screen menu.
 
-It is implemented as the `modmenu` plugin: a persistent `keymon` daemon watches
-the ADC key ladder (the same one `fpv_grd_service` uses) and launches a
-framebuffer menu when BACK is held.
+It is implemented as the `modmenu` plugin: a small daemon sniffs the keypad
+datagrams that `fpv_grd_service` already sends on loopback, and draws the menu
+straight into the live framebuffer.
 
 ## Menu
 
@@ -18,9 +19,25 @@ framebuffer menu when BACK is held.
 - **Exit** — or press BACK
 
 Navigation uses the glass keys: UP/DOWN move, MIDDLE selects, BACK goes back or
-exits. The menu freezes `GlassesUI` with `SIGSTOP` while it owns the
-framebuffer, and resumes it on exit. A watchdog in `keymon` resumes the UI even
-if the menu crashes.
+exits.
+
+## How it works
+
+`fpv_grd_service` sends every key as a 3-byte UDP datagram to `127.0.0.1:6222`
+(`40 <key> <flag>`). `GlassesUI` is the stock consumer; `modmenu` passively
+sniffs the same packets with `AF_PACKET`, so stock keys keep working.
+
+The menu is composited over the running UI: the panel blends `/dev/fb0` with
+alpha, so the daemon paints opaque pixels into all three framebuffer buffers at
+about 20 Hz. `GlassesUI` is never stopped. It repaints its OSD over the menu
+every few seconds, which shows as a brief flicker.
+
+The three buffers are snapshotted when the menu opens and restored when it
+closes.
+
+**Do not restart `GlassesUI` manually.** Its display threads can get stuck in
+D-state and keep port 6222 bound, which makes the next UI lose all stock keys
+until a power cycle.
 
 ## Persistent code
 
@@ -48,7 +65,7 @@ sh /record/install-modmenu.sh
 ```
 
 The script installs the layer, adds the boot hook to `/local/shell/run.sh`, and
-starts the supervisor. The binaries are static ARM (musl), so no toolchain is
-needed on the goggles. Sources, key mapping and build notes are in the plugin
+starts the supervisor. The binary is static ARM (musl), so no toolchain is
+needed on the goggles. Sources, key protocol and build notes are in the plugin
 README and
 [`analysis/key-input.md`](https://github.com/Fire18Parrot/OpenSnail/blob/main/analysis/key-input.md).

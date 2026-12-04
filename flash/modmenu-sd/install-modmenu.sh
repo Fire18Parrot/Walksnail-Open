@@ -31,14 +31,20 @@ if ! grep -q 'pluginctl boot' /local/shell/run.sh 2>/dev/null; then
     echo "added plugin hook to /local/shell/run.sh"
 fi
 
-if [ -d /local/plugins/examples/webui ]; then
-    /local/plugins/pluginctl install /local/plugins/examples/webui --enable
-fi
+for p in modmenu webui; do
+    if [ -d "/local/plugins/examples/$p" ]; then
+        /local/plugins/pluginctl install "/local/plugins/examples/$p" --enable || \
+            /local/plugins/pluginctl enable "$p" || true
+    fi
+done
+
+# A leftover .stopped marker from an earlier manual stop blocks autostart.
+rm -f /local/plugins/.state/modmenu.stopped
 
 /local/plugins/pluginctl boot 0 0
 sleep 1
 /local/plugins/pluginctl list
 
 echo
-echo "modmenu should be running. Hold BACK for 10 seconds."
+echo "modmenu should be running. Hold BACK ~1-2 s (long-press) to open it."
 echo "log: /local/log/plugins/modmenu.log"

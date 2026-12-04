@@ -1,13 +1,25 @@
 /*
- * modmenu - framebuffer mod menu for the Avatar HD Goggles V1.
+ * modmenu - always-on mod menu daemon for the Avatar HD Goggles V1.
  *
- * Opened by keymon when BACK is held for 10 s. It:
- *   - SIGSTOPs GlassesUI so the Qt UI stops repainting /dev/fb0,
- *   - draws a simple menu on /dev/fb0,
- *   - reads the same ADC key ladder as fpv_grd_service,
- *   - provides a plugin list (start/stop/restart via pluginctl),
- *   - provides a file browser under /record and /local and runs *.sh,
- *   - SIGCONTs GlassesUI on exit (including signal cleanup).
+ * Keys: fpv_grd_service sends 3-byte UDP packets to 127.0.0.1:6222,
+ *
+ *     40 <key> <flag>
+ *
+ *   key: 0=UP 1=DOWN 4=MIDDLE 7=BACK (6=record, ...)
+ *   flag: 0=tap, 1=long-press
+ *
+ * The port has no live reader on this firmware, so the daemon sniffs the
+ * loopback packets passively (AF_PACKET + BPF) instead of touching the ADC
+ * that fpv_grd_service owns. A BACK long-press opens the menu.
+ *
+ * Display: the panel composites /dev/fb0 with alpha, and GlassesUI keeps
+ * rotating yres-sized buffers. The menu therefore writes opaque pixels
+ * (alpha=0xff) into every buffer at ~20 Hz *while the UI keeps running*.
+ * Never SIGSTOP the UI, never FBIOPAN_DISPLAY: the UI owns the panel stream
+ * and stopping it blacks the panel.
+ *
+ * The menu provides a plugin list (start/stop/restart via pluginctl) and a
+ * file browser under /record and /local that runs *.sh scripts.
  *
  * Build (static):
  *   arm-linux-musleabihf-gcc -static -O2 -o modmenu modmenu.c
@@ -15,6 +27,7 @@
  * Test without a framebuffer:
  *   modmenu --render out.ppm
  *   modmenu --list /record
+ *   modmenu --probe 20        # print key packets for 20 s
  */
 
 #define _GNU_SOURCE
@@ -22,6 +35,11 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/fb.h>
+#include <linux/filter.h>
+#include <linux/if_ether.h>
+#include <linux/if_packet.h>
+#include <net/if.h>
+#include <netinet/in.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -32,6 +50,7 @@
 #include <sys/file.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -40,41 +59,30 @@
 
 #include "font8x12.h"
 
-#define ADC_BASE      0x60632000UL
-#define ADC_MAP_SIZE  0x1000UL
-#define REG_CTRL      0x018
-#define REG_CHAN      0x038
-#define REG_CFG       0x040
-#define REG_MIRROR    0x800
-#define REG_RESULT    0x810
-
 #define KEY_NONE 8
 #define KEY_UP 0
 #define KEY_DOWN 1
 #define KEY_MIDDLE 4
 #define KEY_MATCH 5
+#define KEY_RECORD 6
 #define KEY_BACK 7
+
+#define KEY_MAGIC 0x40
+#define KEY_UDP_PORT 6222
 
 #define MAX_ENTRIES 512
 #define NAME_MAX_UI 220
 #define PAGE_ITEMS 13
 
-struct keyent { int key; uint32_t threshold; };
-static const struct keyent keytab[] = {
-    {6, 400}, {7, 600}, {0, 800}, {1, 1600},
-    {3, 1200}, {2, 1000}, {4, 1400}, {5, 1800},
-};
-
-static volatile uint32_t *adc;
 static volatile sig_atomic_t running = 1;
-static pid_t ui_pid = -1;
-static int ui_stopped = 0;
+static int menu_open = 0;
+static int need_snapshot = 0;
+static uint64_t back_grace_until = 0;
+static unsigned char *saved_fb = NULL;
+static size_t saved_len = 0;
 
-static void restore_ui(void)
+static void unlink_pidfiles(void)
 {
-    if (ui_stopped && ui_pid > 0)
-        kill(ui_pid, SIGCONT);
-    ui_stopped = 0;
     unlink("/tmp/modmenu.ui_pid");
     unlink("/tmp/modmenu.pid");
 }
@@ -83,8 +91,6 @@ static void on_signal(int sig)
 {
     (void)sig;
     running = 0;
-    restore_ui();
-    _exit(0);
 }
 
 static uint64_t now_ms(void)
@@ -94,49 +100,12 @@ static uint64_t now_ms(void)
     return (uint64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
-static uint32_t adc_raw(int channel)
-{
-    uint32_t v = adc[REG_CTRL / 4];
-    if (v) {
-        adc[REG_CTRL / 4] = v;
-        adc[REG_MIRROR / 4] = v;
-    }
-    adc[REG_CFG / 4] = 0x8c;
-    if ((adc[REG_CHAN / 4] & 0xff) != (uint32_t)channel)
-        adc[REG_CHAN / 4] = (uint32_t)channel;
-    uint32_t s = adc[REG_RESULT / 4];
-    if (s < 0x73) {
-        usleep(9000);
-        s = adc[REG_RESULT / 4];
-    }
-    return s;
-}
-
-static uint32_t adc_scale(uint32_t raw)
-{
-    uint32_t r2 = raw * 0x708u;
-    uint64_t prod = (uint64_t)r2 * 0x401005u;
-    uint32_t hi = (uint32_t)(prod >> 32);
-    r2 = (r2 - hi) >> 1;
-    return (r2 + hi) >> 9;
-}
-
-static int key_from_value(uint32_t v)
-{
-    for (size_t i = 0; i < sizeof(keytab) / sizeof(keytab[0]); i++) {
-        uint32_t th = keytab[i].threshold;
-        if (v >= th - 100 && v < th + 100)
-            return keytab[i].key;
-    }
-    return KEY_NONE;
-}
-
 /* ---------------------------------------------------------------- canvas */
 
 struct canvas {
     unsigned char *pix;
     int w, h, stride, bpp;
-    int r_off, r_len, g_off, g_len, b_off, b_len;
+    int r_off, r_len, g_off, g_len, b_off, b_len, a_off, a_len;
 };
 
 static uint32_t pack(struct canvas *c, uint32_t rgb)
@@ -145,7 +114,13 @@ static uint32_t pack(struct canvas *c, uint32_t rgb)
     if (c->r_len && c->r_len < 8) r >>= (8 - c->r_len);
     if (c->g_len && c->g_len < 8) g >>= (8 - c->g_len);
     if (c->b_len && c->b_len < 8) b >>= (8 - c->b_len);
-    return (r << c->r_off) | (g << c->g_off) | (b << c->b_off);
+    uint32_t v = (r << c->r_off) | (g << c->g_off) | (b << c->b_off);
+    if (c->a_len) {
+        uint32_t a = 0xff;
+        if (c->a_len < 8) a >>= (8 - c->a_len);
+        v |= a << c->a_off;
+    }
+    return v;
 }
 
 static void put_px(struct canvas *c, int x, int y, uint32_t rgb)
@@ -206,70 +181,99 @@ static void draw_text_clip(struct canvas *c, int x, int y, const char *s, int sc
 
 /* ---------------------------------------------------------------- keys */
 
-static int read_key(void)
-{
-    return key_from_value(adc_scale(adc_raw(6)));
-}
+static int key_fd = -1;
+static int last_key = -1, last_flag = -1;
+static uint64_t last_key_ms;
 
-static int poll_key(void)
+static int key_open(void)
 {
-    static int last = KEY_NONE;
-    static int cand = KEY_NONE, stable = 0;
-    int k = read_key();
-
-    if (k == cand) {
-        if (stable < 2) stable++;
-    } else {
-        cand = k;
-        stable = 1;
-    }
-    if (stable < 2)
+    int s = socket(AF_PACKET, SOCK_RAW, htons(ETH_P_ALL));
+    if (s < 0)
         return -1;
-    if (cand != last) {
-        last = cand;
-        if (cand != KEY_NONE)
-            return cand;
+
+    struct sockaddr_ll sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sll_family = AF_PACKET;
+    sa.sll_protocol = htons(ETH_P_ALL);
+    sa.sll_ifindex = if_nametoindex("lo");
+    if (!sa.sll_ifindex || bind(s, (struct sockaddr *)&sa, sizeof(sa)) < 0) {
+        close(s);
+        return -1;
     }
-    return -1;
+
+    /*
+     * Accept only IPv4/UDP to 127.0.0.1:6222, so the 30 Hz video stream on
+     * loopback never reaches userspace. Loopback frames carry a 14-byte
+     * Ethernet header and a normal 20-byte IPv4 header.
+     */
+    struct sock_filter code[] = {
+        BPF_STMT(BPF_LD | BPF_H | BPF_ABS, 12),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x0800, 0, 5),
+        BPF_STMT(BPF_LD | BPF_B | BPF_ABS, 14 + 9),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 17, 0, 3),
+        BPF_STMT(BPF_LD | BPF_H | BPF_ABS, 14 + 20 + 2),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, KEY_UDP_PORT, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, 0xffff),
+        BPF_STMT(BPF_RET | BPF_K, 0),
+    };
+    struct sock_fprog prog = { .len = sizeof(code) / sizeof(code[0]), .filter = code };
+    setsockopt(s, SOL_SOCKET, SO_ATTACH_FILTER, &prog, sizeof(prog));
+
+    int fl = fcntl(s, F_GETFL, 0);
+    if (fl >= 0)
+        fcntl(s, F_SETFL, fl | O_NONBLOCK);
+
+    key_fd = s;
+    return s;
 }
 
-static void wait_release(int max_ms)
+/*
+ * Returns 1 and fills key/flag for one new gesture, 0 when idle.
+ * Loopback delivers an outgoing and an incoming copy of every packet, so
+ * identical events within 60 ms are folded into one.
+ */
+static int key_poll(int *key, int *flag)
 {
-    uint64_t end = now_ms() + max_ms;
-    while (now_ms() < end) {
-        if (read_key() == KEY_NONE)
-            return;
-        usleep(30000);
+    if (key_fd < 0)
+        return 0;
+
+    for (;;) {
+        unsigned char buf[2048];
+        ssize_t n = recv(key_fd, buf, sizeof(buf), 0);
+        if (n <= 0)
+            return 0;
+        if (n < 14 + 20 + 8 + 3)
+            continue;
+        if (((buf[12] << 8) | buf[13]) != 0x0800 || buf[14 + 9] != 17)
+            continue;
+
+        int ihl = (buf[14] & 15) * 4;
+        unsigned char *udp = buf + 14 + ihl;
+        if ((size_t)(udp - buf) + 8 + 3 > (size_t)n)
+            continue;
+        unsigned dport = (udp[2] << 8) | udp[3];
+        if (dport != KEY_UDP_PORT)
+            continue;
+
+        unsigned char *pl = udp + 8;
+        int plen = (int)n - (int)(pl - buf);
+        if (plen < 3 || pl[0] != KEY_MAGIC)
+            continue;
+
+        int k = pl[1], f = pl[2];
+        uint64_t t = now_ms();
+        if (k == last_key && f == last_flag && t - last_key_ms < 60)
+            continue;
+        last_key = k;
+        last_flag = f;
+        last_key_ms = t;
+        *key = k;
+        *flag = f;
+        return 1;
     }
 }
 
 /* ---------------------------------------------------------------- system */
-
-static pid_t find_pid(const char *name)
-{
-    char cmd[128], buf[64];
-    snprintf(cmd, sizeof(cmd), "pidof %s 2>/dev/null", name);
-    FILE *f = popen(cmd, "r");
-    if (!f) return -1;
-    pid_t pid = -1;
-    if (fgets(buf, sizeof(buf), f))
-        pid = (pid_t)strtol(buf, NULL, 10);
-    pclose(f);
-    return pid;
-}
-
-static void stop_ui(void)
-{
-    ui_pid = find_pid("GlassesUI");
-    if (ui_pid <= 0)
-        return;
-    if (kill(ui_pid, SIGSTOP) == 0) {
-        ui_stopped = 1;
-        FILE *f = fopen("/tmp/modmenu.ui_pid", "w");
-        if (f) { fprintf(f, "%d\n", (int)ui_pid); fclose(f); }
-        usleep(150000);
-    }
-}
 
 static char *shell_quote(const char *s, char *out, size_t outsz)
 {
@@ -364,13 +368,33 @@ static int load_dir(const char *path)
             continue;
         char full[768];
         snprintf(full, sizeof(full), "%s/%s", path, de->d_name);
-        struct stat st;
-        if (stat(full, &st) != 0)
-            continue;
+
+        /*
+         * Do not use stat() here: this static musl binary gets EFAULT from
+         * stat() on the vendor 4.9 kernel (32-bit time64 struct mismatch).
+         * d_type is provided by the filesystem; fall back to opendir() to
+         * tell directories apart when d_type is DT_UNKNOWN.
+         */
+        int is_dir = (de->d_type == DT_DIR);
+        if (de->d_type == DT_UNKNOWN) {
+            DIR *probe = opendir(full);
+            if (probe) {
+                is_dir = 1;
+                closedir(probe);
+            }
+        }
+        if (de->d_type == DT_LNK) {
+            DIR *probe = opendir(full);
+            if (probe) {
+                is_dir = 1;
+                closedir(probe);
+            }
+        }
+
         struct entry *e = &app.entries[app.nentries++];
         snprintf(e->name, sizeof(e->name), "%s", de->d_name);
-        e->is_dir = S_ISDIR(st.st_mode);
-        e->is_script = !e->is_dir && has_suffix(e->name, ".sh");
+        e->is_dir = is_dir;
+        e->is_script = !is_dir && has_suffix(e->name, ".sh");
     }
     closedir(d);
 
@@ -596,7 +620,7 @@ static void main_select(void)
         }
         break;
     case 4:
-        running = 0;
+        menu_open = 0;
         break;
     }
 }
@@ -622,7 +646,7 @@ static void handle_key(int k)
     }
 
     if (k == KEY_BACK) {
-        if (app.page == PAGE_MAIN) { running = 0; return; }
+        if (app.page == PAGE_MAIN) { menu_open = 0; return; }
         if (app.page == PAGE_FILES) {
             if (strcmp(app.cwd, "/") != 0) {
                 char *slash = strrchr(app.cwd, '/');
@@ -717,6 +741,12 @@ static void canvas_from_fb(struct canvas *c, struct fb *fb, int buf)
     c->r_off = fb->var.red.offset; c->r_len = fb->var.red.length;
     c->g_off = fb->var.green.offset; c->g_len = fb->var.green.length;
     c->b_off = fb->var.blue.offset; c->b_len = fb->var.blue.length;
+    c->a_off = fb->var.transp.offset; c->a_len = fb->var.transp.length;
+    /* Some kernels expose alpha only as a reserved field; 32bpp is BGRA here. */
+    if (c->bpp == 32 && c->a_len == 0) {
+        c->a_off = 24;
+        c->a_len = 8;
+    }
 }
 
 static int render_ppm(const char *path)
@@ -752,10 +782,74 @@ static int render_ppm(const char *path)
 
 /* ---------------------------------------------------------------- main */
 
+static void draw_all(struct fb *fb, int nbuf)
+{
+    for (int b = 0; b < nbuf; b++) {
+        struct canvas c;
+        canvas_from_fb(&c, fb, b);
+        draw_frame(&c);
+    }
+    __sync_synchronize();
+}
+
+static void snapshot_fb(struct fb *fb)
+{
+    if (saved_fb)
+        return;
+    saved_fb = malloc(fb->maplen);
+    if (!saved_fb)
+        return;
+    /* Let the UI finish the frame it is compositing, then copy all buffers. */
+    usleep(40000);
+    memcpy(saved_fb, fb->map, fb->maplen);
+    saved_len = fb->maplen;
+}
+
+static void restore_fb(struct fb *fb)
+{
+    if (!saved_fb)
+        return;
+    memcpy(fb->map, saved_fb, saved_len);
+    __sync_synchronize();
+    free(saved_fb);
+    saved_fb = NULL;
+    saved_len = 0;
+}
+
+static void open_menu(void)
+{
+    app.page = PAGE_MAIN;
+    main_entries();
+    app.sel = 0;
+    app.top = 0;
+    menu_open = 1;
+    need_snapshot = 1;
+    fprintf(stderr, "modmenu: open\n");
+}
+
+static int probe_mode(int secs)
+{
+    if (key_open() < 0) {
+        perror("key socket");
+        return 1;
+    }
+    uint64_t end = now_ms() + (uint64_t)secs * 1000;
+    while (now_ms() < end) {
+        int k, f;
+        while (key_poll(&k, &f))
+            printf("%llu key=%d flag=%d\n",
+                   (unsigned long long)(now_ms() % 1000000), k, f);
+        usleep(10000);
+    }
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     if (argc == 3 && !strcmp(argv[1], "--render"))
         return render_ppm(argv[2]);
+    if (argc == 3 && !strcmp(argv[1], "--probe"))
+        return probe_mode(atoi(argv[2]));
     if (argc == 3 && !strcmp(argv[1], "--list")) {
         snprintf(app.cwd, sizeof(app.cwd), "%s", argv[2]);
         if (load_dir(app.cwd) != 0) return 1;
@@ -765,32 +859,24 @@ int main(int argc, char **argv)
         return 0;
     }
 
+    int force_open = (argc > 1 && !strcmp(argv[1], "--menu"));
+
     setvbuf(stderr, NULL, _IOLBF, 0);
     signal(SIGTERM, on_signal);
     signal(SIGINT, on_signal);
     signal(SIGHUP, on_signal);
-    atexit(restore_ui);
 
     int lock = open("/tmp/modmenu.lock", O_CREAT | O_RDWR, 0644);
     if (lock >= 0 && flock(lock, LOCK_EX | LOCK_NB) != 0)
         return 0;
 
-    int mem = open("/dev/mem", O_RDWR | O_SYNC);
-    if (mem < 0) {
-        fprintf(stderr, "modmenu: /dev/mem: %s\n", strerror(errno));
+    if (key_open() < 0) {
+        fprintf(stderr, "modmenu: key socket: %s\n", strerror(errno));
         return 1;
     }
-    void *m = mmap(NULL, ADC_MAP_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, mem, ADC_BASE);
-    if (m == MAP_FAILED) {
-        fprintf(stderr, "modmenu: mmap ADC: %s\n", strerror(errno));
-        return 1;
-    }
-    adc = m;
 
     FILE *pf = fopen("/tmp/modmenu.pid", "w");
     if (pf) { fprintf(pf, "%d\n", (int)getpid()); fclose(pf); }
-
-    /* Keep GlassesUI running: it owns the panel display stream. */
 
     struct fb fb;
     if (fb_open(&fb) != 0) {
@@ -798,68 +884,95 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    app.page = PAGE_MAIN;
-    main_entries();
-    app.sel = 0;
-    app.top = 0;
-
-    /* Do not let the still-held BACK key close the menu immediately. */
-    wait_release(3000);
-
     int nbuf = fb.var.yres_virtual / fb.var.yres;
     if (nbuf < 1) nbuf = 1;
-    if (nbuf > 3) nbuf = 3;
-    int target = 0;
-    unsigned int orig_yoff = fb.var.yoffset;
+    if (nbuf > 4) nbuf = 4;
+
+    fprintf(stderr, "modmenu: daemon %dx%d bpp=%d buffers=%d alpha=%d/%d\n",
+            fb.var.xres, fb.var.yres, fb.var.bits_per_pixel, nbuf,
+            fb.var.transp.offset, fb.var.transp.length);
+
     uint64_t last_draw = 0, last_key = now_ms();
 
+    if (force_open) {
+        open_menu();
+        back_grace_until = now_ms() + 2000;
+        last_draw = 0;
+    }
+
     while (running) {
-        int k = poll_key();
-        if (k >= 0) {
+        int k, f;
+        while (key_poll(&k, &f)) {
+            if (!menu_open) {
+                fprintf(stderr, "modmenu: closed ev %d/%d t=%llu\n",
+                        k, f, (unsigned long long)now_ms());
+                if (force_open) {
+                    running = 0;
+                    break;
+                }
+                if (k == KEY_BACK && f == 1 && now_ms() >= back_grace_until) {
+                    open_menu();
+                    back_grace_until = now_ms() + 2000;
+                    last_key = now_ms();
+                    last_draw = 0;
+                }
+                continue;
+            }
             last_key = now_ms();
-            handle_key(k);
+            fprintf(stderr, "modmenu: ev %d/%d t=%llu open=%d\n",
+                    k, f, (unsigned long long)last_key, menu_open);
+            if (k == KEY_BACK && now_ms() < back_grace_until) {
+                /* trailing press/release from the long-press that opened us */
+            } else if (k == KEY_BACK && f == 1) {
+                menu_open = 0;
+                back_grace_until = now_ms() + 1500;
+            } else {
+                handle_key(k);
+            }
+            last_draw = 0;
+        }
+        if (!running)
+            break;
+
+        if (!menu_open) {
+            if (saved_fb) {
+                restore_fb(&fb);
+                fprintf(stderr, "modmenu: close\n");
+                if (force_open) {
+                    running = 0;
+                    break;
+                }
+            }
+            usleep(20000);
+            continue;
+        }
+
+        if (need_snapshot) {
+            snapshot_fb(&fb);
+            need_snapshot = 0;
             last_draw = 0;
         }
         if (now_ms() - last_key > 600000) {
             fprintf(stderr, "modmenu: idle timeout\n");
-            break;
-        }
-        /* Keep the panel stream alive even when the menu is static. */
-        {
-            static int flip = 0;
-            struct fb_var_screeninfo pv = fb.var;
-            pv.activate = FB_ACTIVATE_NOW;
-            pv.yoffset = (flip++ & 1) ? fb.var.yres : 0;
-            ioctl(fb.fd, FBIOPAN_DISPLAY, &pv);
+            menu_open = 0;
+            continue;
         }
         if (last_draw == 0 || now_ms() - last_draw > 100) {
-            for (int b = 0; b < nbuf; b++) {
-                struct canvas c;
-                canvas_from_fb(&c, &fb, b);
-                draw_frame(&c);
-            }
-            msync(fb.map, fb.maplen, MS_SYNC);
-            struct fb_var_screeninfo v = fb.var;
-            v.yoffset = target * v.yres;
-            v.activate = FB_ACTIVATE_NOW;
-            if (ioctl(fb.fd, FBIOPAN_DISPLAY, &v) != 0)
-                fprintf(stderr, "modmenu: FBIOPAN_DISPLAY: %s\n", strerror(errno));
+            draw_all(&fb, nbuf);
             last_draw = now_ms();
         }
-        usleep(40000);
+        usleep(20000);
     }
 
-    struct fb_var_screeninfo v = fb.var;
-    v.yoffset = orig_yoff;
-    v.activate = FB_ACTIVATE_NOW;
-    msync(fb.map, fb.maplen, MS_SYNC);
-    ioctl(fb.fd, FBIOPAN_DISPLAY, &v);
-    restore_ui();
+    if (saved_fb) {
+        restore_fb(&fb);
+        menu_open = 0;
+        fprintf(stderr, "modmenu: close\n");
+    }
+
     munmap(fb.map, fb.maplen);
     close(fb.fd);
-    munmap(m, ADC_MAP_SIZE);
-    close(mem);
     close(lock);
-    unlink("/tmp/modmenu.pid");
+    unlink_pidfiles();
     return 0;
 }

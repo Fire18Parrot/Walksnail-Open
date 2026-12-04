@@ -33,9 +33,9 @@ The script:
 1. extracts `plugins/` into `/local/plugins`,
 2. adds the `pluginctl boot` hook to `/local/shell/run.sh` (backup as
    `run.sh.bak`) so it survives reboots,
-3. starts the supervisor, which starts `modmenu` (`keymon`).
+3. starts the supervisor, which starts `modmenu`.
 
-No reboot is needed. Hold **BACK** for **10 seconds** to open the on-screen
+No reboot is needed. Hold **BACK** until the long-press fires (about 1-2 s) to open the on-screen
 menu, or open the web mod menu over USB:
 
 ```
@@ -46,13 +46,14 @@ The installer also installs/enables the `webui` plugin.
 
 ## Recover a frozen UI
 
-`modmenu` stops `GlassesUI` with `SIGSTOP` while it draws. It resumes it on
-exit, and `keymon` has a watchdog. If it still ends up frozen:
+`modmenu` never stops `GlassesUI`; it draws over the live framebuffer and
+restores the saved buffers on exit. If the picture ever looks frozen after a
+menu session, press BACK once to make sure the menu is closed.
 
-```sh
-kill -CONT "$(cat /tmp/modmenu.ui_pid)"
-rm -f /tmp/modmenu.pid /tmp/modmenu.ui_pid
-```
+Do **not** kill or restart `GlassesUI`: its display threads can get stuck in
+D-state and keep UDP port 6222 bound, which makes every later UI lose the stock
+keys until a power cycle. If stock keys stop working after a manual restart,
+power-cycle the goggles.
 
 ## Logs
 

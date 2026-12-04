@@ -87,3 +87,40 @@ Self-test: `keymon --map 341` prints `raw=341 scaled=600 key=7`.
   `keymon` write the same values, but this was not exercised on hardware yet.
 - The framebuffer may be double-buffered; `modmenu` draws both buffers. The
   visible result and the UI repaint after `SIGCONT` need a device test.
+
+## Key transport discovery (corrected)
+
+The Qt UI and `tty0` hooks were a dead end: `GlassesUI` does **not** receive
+keyboard events through `QKeyEvent` or `/dev/tty0` on this firmware.
+
+Keys travel as **UDP on loopback**:
+
+```
+fpv_grd_service  ->  127.0.0.1:6222
+payload: 40 <key> <flag>     (3 bytes)
+
+key:  0=UP 1=DOWN 4=MIDDLE 6=RECORD 7=BACK
+flag: 0=normal  1=long-press
+```
+
+`GlassesUI` binds `127.0.0.1:6222` and is the stock consumer; a MIDDLE press
+opens the stock menu. `modmenu` must therefore **sniff** these packets
+(AF_PACKET on `lo` + BPF), not bind the port.
+
+### Do not restart GlassesUI manually
+
+`GlassesUI` threads can get stuck in `D` state inside `icc_receive` (display
+RPC). They keep `127.0.0.1:6222` bound even after the process is killed, so a
+freshly started UI cannot bind it and **all stock keys stop working**. SIGKILL
+cannot clear `D`-state threads; only a full power cycle does.
+
+Consequence: never kill/restart `GlassesUI` for development. Install UI-side
+changes into `gui_run.sh` and power-cycle instead.
+
+### Open/close handling
+
+A BACK long-press (`7/1`) opens the menu. The service also emits trailing
+`7/0` packets around the same gesture, so `modmenu` ignores BACK for 2 s after
+opening, and for 1.5 s after closing. Slow work (16 MB snapshot/draw) must stay
+out of the key-drain loop or loopback duplicates slip past the dedupe window
+and close the menu immediately.

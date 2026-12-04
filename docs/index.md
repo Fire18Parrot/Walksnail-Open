@@ -38,7 +38,7 @@ work can be reproduced from a legally obtained image.
 
 - [Research notes](research.html) — bootchain, baseband, RF, userspace, OTA
 - [Plugin API](plugin-api.html) — manifest, lifecycle, CLI, video integration
-- [Mod menu](modmenu.html) — hold BACK for 10 s; plugins, files, script runner
+- [Mod menu](modmenu.html) — hold BACK for an on-screen menu; plugins, files, script runner
 - [Web mod menu](webui.html) — browser UI over USB; plugins, files, script runner
 - [Flash guide](https://github.com/Fire18Parrot/OpenSnail/blob/main/flash/README.md)
 - [Plugin layer source](https://github.com/Fire18Parrot/OpenSnail/tree/main/plugin-layer)
