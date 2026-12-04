@@ -74,3 +74,34 @@ still rejects. The updater never ran.
    not per-device.
 4. With root (via injection or cracked password), back up the VTX RTOS/factory
    partitions, then proceed with baseband fuzzing.
+
+## Button / clean-system handler
+
+`/usr/bin/bb_match` contains the physical-button logic:
+
+- `bb_match_key_init`, `bb_match_key_read`, `bb_match_upgrade_key_task`
+- `/local/sirius-clean-system-flag`, `/local/fileflag_ignore_upgrade_ver`
+- `sync`, `/etc/init.d/arcastpro_restart.sh`
+- `reboot for try only upgrade ar92!`, `rsv file fail, cannot upgrade`
+
+Vendor procedure (Walksnail/Caddx): put the firmware file at the SD root, power
+the VTX, then **hold the button for 8 seconds until the green blinking LED goes
+out**; release. The LED flashes red while updating. The hold is what creates the
+clean-system flag/reboot; the clean-system `run.sh` then mounts `/media` and
+runs `ar_fpv_upgrade`, which processes `Avatar_Sky_*` + `.img` and reaches the
+vulnerable `chmod/rm -rf` cleanup.
+
+The earlier attempt held the button after boot and the card stayed untouched,
+so the hold did not reach `bb_match_upgrade_key_task` (wrong state/timing or the
+finicky cable). Retry with the LED sequence above.
+
+## Password cracking
+
+The root hash is the fixed vendor default, not per-device. On the RTX 2060:
+
+- `hashcat -m 500` benchmark: ~6-10 MH/s md5crypt
+- rockyou (14.3M): no hit
+- targeted firmware-word list + best66, rockyou + best66, digits/lowercase
+  masks: running in the background
+
+If it cracks, SSH `root` / password works immediately; no button needed.
