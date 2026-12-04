@@ -22,6 +22,7 @@ Layout
     examples/syswatch/     periodic health/thermal/storage snapshot
     examples/recordwatch/  new DVR media + low-space watcher
     examples/bootreport/   one-shot system report for support
+    examples/modmenu/      hold BACK 10s -> on-screen plugin/file/script menu
     <id>/plugin.conf       installed plugin manifest
     <id>/start.sh          foreground entry point
     <id>/stop.sh           optional graceful stop hook

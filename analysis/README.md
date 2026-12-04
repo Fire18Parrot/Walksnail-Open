@@ -25,6 +25,7 @@ findings from inferences and cites file paths, addresses or command output.
 | `rf-signal-chain.md` | RF8003 SPI pair, baseband register space, evidence for/against raw sample access |
 | `rf-reassessment.md` | rigorous RF feasibility: exact silicon (AR9201 + AR8003/AR8003S 2-chain), full PHY spec (2.4/5.8 GHz, 1.25–40 MHz, BPSK–256QAM, LDPC/HARQ, TX2/RX4), incompatibility with DJI O3/O4, RubyFPV, OpenIPC/WFB‑NG, analog impossibility, evidence/confidence table |
 | `userspace-video.md` | video/display/UI pipeline, device nodes, DBus interfaces, instrumentation points |
+| `key-input.md` | ADC key ladder, BACK detection, keymon/modmenu design |
 | `plugin-video-api.md` | plugin-facing video surface: lowdelay D-Bus signatures, mcam method list, TCP 6222 command server, recording/overlay paths, capability matrix, confidence table |
 | `baseband-interface.md` | Linux <-> A7 RTOS interface: `/dev/baseband` ioctls, command/RPC envelopes, ICC memory and mailbox |
 

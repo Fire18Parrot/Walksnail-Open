@@ -20,7 +20,7 @@ the stock startup path and adds `/local/plugins/pluginctl` near the end of
 `/local/shell/run.sh`.
 
 - Size: `13631488` bytes = `0xD00000`
-- SHA-256: `9931eb06d7d3512187da01718e1086f0c745c2850fd03c61a08dced860539b7a`
+- SHA-256: `01d9e76072d30e6be5ba706eb6fa613d48919939e2cab9cf26310cf378560d39`
 
 Rebuild it from `work/fs/userapp` (stock 39.44.18 tree + plugin layer) with:
 
