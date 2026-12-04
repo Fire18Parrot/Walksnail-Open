@@ -36,6 +36,8 @@ entry point; `run-arm.sh`/`run-ui.sh` remain as lower-level helpers.
 | `setup-root.sh` | build `work/qemu/v1root` from the Sky initramfs + V1 `userapp` + Qt libs |
 | `run-arm.sh` | run one ARM binary; `ST=1` enables `-strace`, `PRELOAD=...` sets the shim, `RECORD/FACTORY/LOCAL=dir` bind virtual `/record`, `/factory`, `/local` |
 | `run-artosyn.sh` | boot the stock kernel on the local `-M artosyn` QEMU machine |
+| `artosyn.c` | source of the `-M artosyn` machine (GPL-2.0-or-later, QEMU) |
+| `artosyn-machine.patch` | adds `artosyn.c` + the `hw/arm/meson.build` line; applies to QEMU `v11.2.0-rc3` |
 | `patch-dtb.sh` | rewrite the Sky DTB into `work/qemu/artosyn-bringup.dtb` (adds the matching `machine_desc` compatible) |
 | `run-ui.sh` | run `GlassesUI` against the virtual framebuffer |
 | `fbfake.c` / `fbfake-arm.so` | ARM `LD_PRELOAD` shim: fake `/dev/fb0` ioctls, throttle baseband polling |
@@ -45,6 +47,43 @@ Command-line options above were checked against current QEMU docs (Context7).
 The static emulator lives at `work/qemu/bin/qemu-arm-static`. If it is missing,
 `setup-root.sh` prints the Debian bookworm `.deb` fetch line (the trixie
 `qemu-user-static` package is a symlink-only transitional package).
+
+## Build the system-mode emulator (`-M artosyn`)
+
+The machine is one new source file plus a one-line meson entry, developed
+against QEMU **v11.2.0-rc3**:
+
+```sh
+git clone https://gitlab.com/qemu-project/qemu.git
+cd qemu
+git checkout v11.2.0-rc3
+git apply /path/to/OpenSnail/tools/qemu/artosyn-machine.patch
+mkdir build && cd build
+../configure --target-list=arm-softmmu --disable-werror --disable-docs \
+  --disable-tools --disable-guest-agent --disable-gtk --disable-sdl \
+  --disable-vnc --disable-spice --disable-opengl --disable-curl \
+  --disable-brlapi --disable-curses --disable-virtfs --disable-xen
+ninja qemu-system-arm
+```
+
+Manual alternative: copy `tools/qemu/artosyn.c` to `hw/arm/artosyn.c` and add
+
+```meson
+arm_common_ss.add(files('artosyn.c'))
+```
+
+next to the existing `arm_common_ss.add(files('boot.c'))` line in
+`hw/arm/meson.build`.
+
+Then point the harness at the built binary:
+
+```sh
+QEMUSYS=$PWD/qemu/build/qemu-system-arm tools/qemu/run-artosyn.sh
+```
+
+The machine models only RAM, GICv2 and UART0; unmapped blocks (baseband,
+sysctl, pinshare) read as zero. It reaches the kernel's late init and stops at
+the RTOS/ICC mailbox, as described in `analysis/qemu.md`.
 
 ## Build the guest root and emulator
 

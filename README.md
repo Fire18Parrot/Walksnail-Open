@@ -29,10 +29,24 @@ FPV reception is one possible feature, not the only one.
 analysis/        reverse-engineering notes and inventories
 flash/           U-Boot flash procedure, staging helper, checksums
 plugin-layer/    source of the /local/plugins layer installed on the goggles
-tools/           host-side RE helpers (disassembler, symbol mappers)
+tools/           host-side RE helpers, OTA/DTB tools, and the -M artosyn QEMU machine
 work/            extracted firmware, decompressed trees, built images, QEMU (local only)
 extracted/       original vendor firmware packages and unpacked UI assets (local only)
 ```
+
+## Host tooling
+
+| Tool | Purpose |
+|---|---|
+| `tools/otra_extract.py` | parse OTRA v4 firmware and extract partitions (liblzo2) |
+| `tools/firmware_inventory.py` | hash/compare partitions across firmware images (liblzo2) |
+| `tools/dtb_dump.py` | dump a flattened device tree (pylibfdt) |
+| `tools/patch-kernel-root.py` | patch the root hash in an Artosyn uImage kernel, recompute CRCs, verify the initramfs |
+| `tools/mk-userapp-jffs2.sh` | build the padded `userapp` JFFS2 image |
+| `tools/mk-custom-initramfs.sh`, `tools/mk-39-initramfs.sh` | build SD-boot initramfs images |
+| `tools/plugin-test.sh` | host-side lifecycle test for the plugin layer |
+| `tools/qemu/artosyn.c` + `artosyn-machine.patch` | the minimal AR9201 `-M artosyn` system machine |
+| `tools/qemu/firmware-test.sh` | QEMU harness: user mode, UI, and kernel bring-up |
 
 ## Repository scope
 
