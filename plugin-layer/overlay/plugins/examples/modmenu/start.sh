@@ -6,7 +6,7 @@
 # even if the on-screen menu is never opened.
 
 if [ -x /record/modmenu-boot.sh ]; then
-    /record/modmenu-boot.sh >>/record/modmenu-boot.log 2>&1 &
+    /record/modmenu-boot.sh </dev/null >>/record/modmenu-boot.log 2>&1 &
 fi
 
 exec "$PLUGIN_DIR/bin/keymon"

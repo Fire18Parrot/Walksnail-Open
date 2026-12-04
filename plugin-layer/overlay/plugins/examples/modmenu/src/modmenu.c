@@ -459,7 +459,7 @@ static void run_script(void)
     shell_quote(name, qname, sizeof(qname));
     shell_quote(log, qlog, sizeof(qlog));
 
-    int rc = run_cmd("cd %s && sh %s > %s 2>&1 &", qdir, qname, qlog);
+    int rc = run_cmd("cd %s && sh %s </dev/null > %s 2>&1 &", qdir, qname, qlog);
     char buf[700];
     snprintf(buf, sizeof(buf), "started %s (rc=%d)\nlog: %s", name, rc, log);
     show_msg(buf);
@@ -588,7 +588,7 @@ static void main_select(void)
         break;
     case 3:
         if (access("/record/modmenu.sh", R_OK) == 0) {
-            int rc = run_cmd("cd /record && sh modmenu.sh >/record/modmenu.log 2>&1 &");
+            int rc = run_cmd("cd /record && sh modmenu.sh </dev/null >/record/modmenu.log 2>&1 &");
             char b[256];
             snprintf(b, sizeof(b), "started /record/modmenu.sh (rc=%d)\nlog: /record/modmenu.log", rc);
             show_msg(b);
