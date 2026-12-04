@@ -105,3 +105,43 @@ The root hash is the fixed vendor default, not per-device. On the RTX 2060:
   masks: running in the background
 
 If it cracks, SSH `root` / password works immediately; no button needed.
+
+## HID / clean-system fallback
+
+`run.sh` line 404 starts `/local/usr/bin/test_hid_service`. Its HID descriptor
+(vendor page, no report ID) is:
+
+```
+input : Report Size 64 bits x Count 64 = 512 bytes
+output: Report Size 128 bits x Count 64 = 1024 bytes
+```
+
+The service compares the first 4 bytes of an output report to **`hert`** and
+uses the next 4 bytes as a little-endian subcommand. Subcommand **4** executes:
+
+```sh
+touch /factory/sirius-clean-system-flag
+```
+
+`/factory` is the factory partition; the VTX `run.sh`/`whether-normal-system.sh`
+checks `/local` or `/usrdata`, so the button path (which touches `/local`) is
+the reliable one. The HID path is the app/factory OTA route.
+
+Host-side fallback: `tools/vtx-hid-clean.py` finds the `Artosyn Sirius` hidraw
+node and sends `hert` + 4 in 1024/512/64/8-byte reports. It must run as root
+(the hidraw node is `root:root 600`):
+
+```sh
+sudo python3 tools/vtx-hid-clean.py
+```
+
+`clean-system-enter.sh` shows the canonical flag/reboot path:
+
+```sh
+touch /usrdata/sirius-clean-system-flag
+sync
+/local/usr/bin/ar_wdt_service -t 0
+```
+
+The button (`bb_match_upgrade_key_task`) touches `/local/sirius-clean-system-flag`
+instead; both are checked by `whether-normal-system.sh`.
