@@ -80,3 +80,35 @@ all zeroes:
 4. Only if a candidate buffer exists, patch the RTOS: add a tiny logger or
    redirect the DMA to a known DDR page, repack with `tools/rtos_img.py`, and
    boot the image from `/local` via the development branch.
+
+## Linked-VTX DMA dump (decisive negative)
+
+With a Walksnail VTX powered and linked, 128 KiB snapshots of the three DDR
+buffers:
+
+| Buffer | Contents |
+|---|---|
+| `0x30140000` | mostly zero (117k/131k), a descriptor header at +0, ~13k bytes active, changes between snapshots — LDPC/HARQ slot data |
+| `0x30170000` | 131002/131072 non-zero, **byte-identical across three snapshots seconds apart**, entropy 7.64, adjacent-sample correlation ~-0.06, most common 16-bit words `0x4fXX` — soft-decision/codeword data, not a live sample stream |
+| `0x301b0000` | high entropy, changes slightly between snapshots — another FEC/interleave buffer |
+
+A 128 KiB raw-IQ buffer at 20–40 Msps would be overwritten every 3–6 ms; the
+`0x30170000` snapshot being static over seconds rules out a continuously
+written I/Q stream. The `0x4fXX` bias and weak correlation match LLR/soft-bit
+or codeword data, not ADC samples.
+
+The CEVA DSPs are not loaded on the V1 (`no ceva partitions`, per
+`rf-reassessment.md`), so there is no DSP-local sample buffer to dump either.
+
+**Conclusion:** the stock RTOS exposes demodulated slots, soft bits and
+energy/AGC only. Raw IQ would have to come from an undocumented AR8003/baseband
+test mux that is not visible in the RTOS MMIO map or DMA setup. Path 1 cannot
+proceed without finding such a mux; that is blind register experimentation, not
+a known capture path.
+
+## RTOS log channel
+
+`/tmp/logdr` is a `SOCK_SEQPACKET` reader socket (accepts a connection, idle at
+runtime), `/tmp/logdw` is `SOCK_DGRAM`, `/tmp/logd` is `SOCK_STREAM`. No RTOS
+log stream was captured, so a patched image currently has no easy verification
+channel; the serial console is silent after boot.
