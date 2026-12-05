@@ -203,3 +203,216 @@ Supervised plan when the VTX owner is present:
 4. If it bricks, recover via the VTX USB/UART boot path.
 
 Until then, the only safe autonomous path is the password crack.
+
+## Is there a goggles -> VTX command channel? (checked, ruled out at the userspace level)
+
+Investigated whether the paired **goggles** could be used to push an
+"unintended instruction" (reset-root-password file, forced upgrade, etc.) to
+the VTX over the digital RF link, as an alternative to local SD/HID/button
+access. Findings, from static analysis of the goggles' own `userapp`
+(`work/fs/userapp`, V1 Gnd firmware — same Artosyn SDK family as the VTX):
+
+- `test_hid_service` (present on **both** goggles and VTX, started by both
+  `run.sh`s) contains C++ classes `ARRemoteUpgradeSink`, `ARHeartbeatSink`,
+  `ARRecvMsgSink` (symbols confirmed via `objdump -T`/`nm`-style disasm).
+  `ARRemoteUpgradeSink` connects out over **TCP to `127.0.0.1:3500`**
+  (confirmed: the literal string `127.0.0.1` is in the binary, and the
+  `connect()` call target is built from it, not from a configurable/remote
+  address). That means it is **local loopback IPC only** — it is how
+  `test_hid_service`'s `upgd`/`prpa`/`file`/`ucmd` HID commands (already
+  documented above) get relayed to the local flashing logic, not a channel
+  that reaches the other paired device over the air.
+- No string or symbol suggesting a remote/air firmware-push protocol
+  (`vtx_upgrade`, `air_update`, `remote_fw`, etc.) was found in the goggles'
+  userapp binaries or libraries searched so far (`libartosyn.so`,
+  `librsface.so`, all `usr/bin/*`).
+- The only RF-adjacent string of note is the SSDP multicast address
+  `239.255.255.250` in `test_hid_service` — looks like generic UPnP
+  discovery (e.g. for a phone/app on the same LAN), unrelated to the
+  goggles<->VTX video/telemetry link.
+- Conclusion: a scriptable goggles -> VTX command channel, if one exists at
+  all, would live in the baseband/RTOS link layer (`a7_rtos`), not in any
+  userspace service reachable by editing goggles files. That is a much
+  bigger, uncertain RE project (live RF capture + correlation with
+  `a7_rtos.bin`), not a quick win. **Not pursued further**; the SD/HID/button
+  paths above remain the practical routes to VTX root.
+
+## `bb_match_upgrade_key_task` fully decoded (from the goggles' copy of `bb_match`)
+
+The goggles' `userapp` ships the **same `bb_match` binary** (byte-for-byte
+same build family) at `work/fs/userapp/usr/bin/bb_match` — it doesn't need to
+be pulled from the VTX's (unmounted, ext4) `userapp0.img`. Disassembled with
+`arm-linux-musleabihf-objdump -d -M force-thumb` (Thumb-2, per AGENTS.md).
+
+Button GPIO and polarity (from `bb_match_key_init`/`bb_match_key_read`,
+`0x161b4`/`0x16280`): the code builds the sysfs path by string concatenation
+(`sprintf("%s%s%s", "/sys/class/gpio/gpio", "39", "/direction")`) — **GPIO
+39**, exported once at startup, read as `/sys/class/gpio/gpio39/value`.
+`bb_match_key_read()` returns 1 when the value reads `"0"` (pressed,
+active-low) and 0 when it reads `"1"` (released).
+
+`bb_match_upgrade_key_task` (`0x1747c`, called on a poll loop — caller/period
+not yet traced) state machine, using two globals: a millisecond timestamp
+`g_press_start_us` (0x2ee98, actually **milliseconds**: `tv_sec*1000 +
+tv_usec/1000` via a reciprocal-multiply divide, not microseconds despned the
+name) and a poll counter `g_press_count` (0x2ee94):
+
+- **Key read returns 1 (pressed):** if this is the first poll where it reads
+  pressed (`g_press_count == 0`), latch `gettimeofday()` into
+  `g_press_start_us`. Always increment `g_press_count`, then fall through to
+  the count check below **without** resetting anything.
+- **Key read returns 0 (released):**
+  - if `g_press_count == 0` (wasn't pressed before either): reset and return,
+    no-op.
+  - else (was pressed, now released): compute `elapsed_ms = now_ms -
+    g_press_start_us`. If `elapsed_ms < 8000` → **too short, reset, no
+    action** (this is the exact 8-second vendor threshold, confirmed in code,
+    not just the vendor doc). If `elapsed_ms >= 8000` and a busy-guard
+    (`bb_match_task+0xc18`, not yet named) says we're not already mid-action
+    → fire the **upgrade trigger** (below), then reset `g_press_count`.
+- **Fallback while still held:** after the trigger-or-reset above, there's a
+  second check: if `g_press_count > 39` (i.e. the button has been read as
+  pressed on more than 40 consecutive polls, *without waiting for release*)
+  and the busy-guard allows it, fire the **same upgrade trigger** anyway.
+  This means a hold that's never released still eventually fires once the
+  poll count passes 40 — a safety net, not a second gesture.
+
+**Upgrade trigger**, identical in both the release-path and the fallback-path
+(both printf-message variants funnel into the same actions): set a busy
+flag, `pthread_create()` a thread, call `fpv_rsv_updatafile()` (not yet
+decoded — likely reserves/validates partitions before marking them
+updatable; its return value only changes which message is printed, **not**
+whether the flag gets written), then unconditionally:
+  1. `open("/local/sirius-clean-system-flag", O_WRONLY|O_CREAT, 0644)`,
+     write `"1"`, close.
+  2. `open("/local/fileflag_ignore_upgrade_ver", O_WRONLY|O_CREAT, 0644)`,
+     write `"1"`, close.
+  3. `system("sync")`.
+  4. `system("/etc/init.d/arcastpro_restart.sh")`.
+  5. `sleep(2)`, clear the busy flag.
+
+So the code path is exactly what the vendor doc describes (8 s hold -> clean
+system flag -> app restart, which re-enters `run.sh`'s clean-system check and
+runs `ar_fpv_upgrade`) — **if** `bb_match_key_read()` is actually sampling the
+right pin. GPIO 128/137 (seen elsewhere in `bb_match_task`, in `echo ... >
+/sys/class/gpio/gpioNNN/value` shell snippets) are **LED** control, not the
+button; don't confuse them with GPIO 39.
+
+**Open question / likely cause of the two failed physical attempts:** GPIO
+numbers are compiled in as literal strings in this binary, not passed as an
+argument or read from a device-tree/config file at runtime (`bb_match_key_init`
+takes no parameters). If the VTX ships its own build of `bb_match` with a
+*different* literal GPIO number for its physical bind/update button (very
+plausible per AGENTS.md's "don't assume identical SoCs imply identical board
+configs" — V1 goggles and the 1S VTX V2 are different boards), then holding
+the real button for however long simply never toggles GPIO 39 on the VTX, and
+`g_press_count` never advances, regardless of hold time. This fully explains
+"card untouched, device did reboot" without needing to assume wrong timing.
+
+**Next step to resolve this** (needs either VTX root, or the VTX's own
+`userapp0.img` extracted/mounted — not yet done, it's ext4 and wasn't
+reachable without root): pull the VTX's own `bb_match` and diff the GPIO
+literal the same way (`strings -t x`, look right before the
+`/sys/class/gpio/gpio` literal for a short 2-4 byte numeric string), or once
+SSH works, `cat /sys/class/gpio/gpio39/value` live while someone holds the
+physical button, to see directly whether that pin ever toggles.
+
+## TCP:1234 (`ar_dbg_service`) — protocol and reachable surface
+
+Confirmed live (via `walksnail-handoff/scratch/dbgprobe2.py`), unauthenticated,
+reachable at `192.168.3.100:1234` the moment the USB RNDIS gadget interface
+has an IP in `192.168.3.0/24` (host side: `sudo ip addr add 192.168.3.1/24
+dev <gadget-iface>`; the gadget re-enumerates as a new USB device number on
+cable reseat/reconnect, which drops the host-side IP and needs reassigning).
+
+- 13-byte request header: `FF 5A <byte2> <type, must be 2> <byte4-5> <u32 len>
+  <byte10> <u16 checksum>`. Checksum = `sum(body) & 0xFFFF`.
+- Live-confirmed commands: `0x61` get_sw_ver (returns `39.44.18`), `0x64`
+  get_chip_id.
+- `dbg_handle_bb` also exposes `ar_bb_rpc_l2r_msg` (baseband passthrough) —
+  not yet exercised live; potential next avenue since it's unauthenticated.
+- **`dbg_handle_reg` (raw `/dev/mem` R/W) is dead code**: no callers or
+  function-pointer references found in the disassembly. Not a usable
+  primitive.
+
+## MSP over UART (`fpv_sky_service`) — RX/dispatch map and WRITE_STRING result
+
+`fpv_sky_service` opens `/dev/ttyS1` (VTX side) / `/dev/ttyUSB0` (host, CH340)
+at `B115200 CS8 CLOCAL CREAD`, running a near-direct Betaflight MSP/OSD
+protocol.
+
+**Thread entry points:**
+- `bf_uart_osd_rx_thread` (`0x18350`): `read()`s 256 bytes at a time, feeds
+  each byte to `mspSerialPush`.
+- `bf_uart_osd_tx_thread` (`0x1873c`).
+- `bb_trans_thread` (`0x1b6e4`), `lowpower_thread` (`0x1ba4c`),
+  `fpv_grd_send_bb_msg_thread` (`0x1e7fc`), `main_fpv_osd` (`0x19514`).
+
+**Parser (`mspSerialPush`, `0x15c10`/`0x15c60`):** standard MSP v1/v2-style
+state machine. Header `$`, then `M`/`X`, then direction byte (`<`=0x3c or
+`>`=0x3e) stored at `struct+8`. Size byte checked against **0xC0 (192)**;
+anything larger is rejected (silently from the wire's point of view — the
+rejection `printf` goes to the VTX's own stdout/log, not back over the UART,
+so it is **not observable without root**). Checksum: XOR for v1,
+`crc8_dvb_s2` for v2.
+
+**Dispatch:** the RX thread calls dispatcher `0x180a0` with
+`r1 = 0x16469` (Thumb-bit address of `mspFcProcessReply`), via `blx r3` at
+`0x180dc`. Only direction `>` (0x3e) reaches this dispatch; `<` (0x3c) takes
+an error/print branch at `0x185ee` and is never dispatched. (This corrects an
+earlier, wrong conclusion that `mspFcProcessReply` was dead code — it is
+reached through a function pointer built with `movw`/`movt`, which a literal
+`bl`/4-byte-literal search misses.)
+
+**`mspFcProcessReply` (`0x16468`) is a big switch on the outer MSP command
+number** (`struct+8`'s sibling field holding the cmd byte), with
+`MSP_DISPLAYPORT` = 182/0xB6 landing at `0x16532`. Inside, it switches again
+on a sub-command byte read via `sbufReadU8`: sub-cmds 0/1/2 just set a status
+field and return; **sub-cmd 3 (WRITE_STRING)** is the interesting path
+(`0x1658a`):
+
+```
+remaining = sbufBytesRemaining() + 1        ; (uxtb, so remaining is a u8+1, no 255-wrap reachable — the ≤192 frame cap means remaining ≤ ~188 here anyway)
+if (write_offset[+0x34ad8] + remaining > buffer_capacity[+0x34ad4] - 16):
+    return                                   ; <-- 0x165c8: bgt.w to the function epilogue, no copy happens
+read row, col, attr (3 more sbufReadU8 calls)
+... table-driven memmove of the text into the buffer at the tracked offset ...
+```
+
+**This is a real bounds check**, not absent. It gates on
+`offset + remaining_len + 1` against `buffer_capacity - 16` *before* any
+`memmove`, and bails to the function's shared epilogue (a plain early return,
+confirmed at `0x17e5a`/`0x17e5c` — just `nop; pop; bx lr`) when the write
+would exceed capacity. This **corrects §3.1 above**, which read the
+`memmove` itself but missed this preceding compare-and-branch.
+
+**Live test result (confirmed on hardware, this session):** sent a single
+in-bounds (192B) `>` WRITE_STRING, a single over-cap (193B) `>` WRITE_STRING,
+then 35 more in-bounds 192B `>` WRITE_STRING frames in escalating batches
+(5, 10, 20 — 6580 cumulative payload bytes, well past the ~5320B gap to
+`fpv_sky_bb_handle` that made this an attractive target). Heartbeat rate
+(the only observable health signal — SSH/TCP:1234/USB gadget are separate
+processes and don't reflect `fpv_sky_service`'s state) stayed at ~49-53
+frames/s throughout and after, with no stall. **No crash, no corruption
+observed.** This is consistent with the bounds check above actually working:
+either each `MSP_DISPLAYPORT` "session" resets `write_offset` on its own
+(§3.3's open question — now moot either way) or the check simply holds at
+every step regardless.
+
+**Conclusion: the WRITE_STRING overflow hypothesis, as framed (chunked
+≤192-byte MSP frames over the UART), is ruled out.** The parser's own 192-byte
+frame cap prevents ever presenting `sbufBytesRemaining()` large enough to
+matter, and the explicit bounds check closes the only path that looked
+promising. This avenue is closed; do not re-attempt it hoping for a different
+offset/accumulation behavior — the check is unconditional on every sub-cmd-3
+call. A fresh attack surface would need either a different sub-command/outer
+command in this same switch (several in the `0x164a0`-`0x16524` dispatch
+table haven't been examined), or a different transport entirely (e.g.
+`dbg_handle_bb`/`ar_bb_rpc_l2r_msg` over TCP:1234, unauthenticated and not yet
+exercised).
+
+Tooling note: `walksnail-handoff/scratch/msp_tool.py`'s `msp_frame()` now
+takes a `direction=b'<'|b'>'` parameter (previously hardcoded to `<`, which
+is the one direction that's never even dispatched — this fully explains the
+earlier null result reported in §3.2/old notes). `displayport_write_string()`
+now defaults to `>`.
