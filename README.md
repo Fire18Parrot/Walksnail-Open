@@ -29,6 +29,22 @@ FPV reception is one possible feature, not the only one.
   [`docs/webui.md`](docs/webui.md).
 - One-time flash procedure documented in `flash/README.md`.
 
+## Install (quick start)
+
+The step-by-step guide is [`docs/install.md`](docs/install.md).
+
+1. Copy `flash/modmenu-sd/plugins.tar.gz` and `install-modmenu.sh` to the SD
+   card root.
+2. On the goggles (SSH or UART): `sh /record/install-modmenu.sh`
+3. Verify: `/local/plugins/pluginctl list`
+4. Web menu: `http://192.168.3.100:8080/`
+5. On-screen menu: hold **BACK** until the long-press opens it.
+
+The plugin install does **not** write flash. The full `userapp` image and SD
+boot are optional; see the guide.
+
+![On-screen mod menu](docs/images/modmenu.png)
+
 ## Layout
 
 ```text

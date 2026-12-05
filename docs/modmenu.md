@@ -3,6 +3,8 @@ layout: page
 title: Mod menu
 ---
 
+> Install: see [Install](install.html).
+
 Hold **BACK** on the goggles until the long-press fires (about 1–2 seconds) to
 open an on-screen menu.
 

@@ -3,6 +3,8 @@ layout: page
 title: Web mod menu
 ---
 
+> Install: see [Install](install.html).
+
 A browser-based mod menu over the USB/RNDIS link:
 
 **http://192.168.3.100:8080/**

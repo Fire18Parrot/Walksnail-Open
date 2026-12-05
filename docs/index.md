@@ -23,6 +23,20 @@ stable base image that is flashed once and extended with sideloaded plugins.
 - A plugin layer lives on the `userapp` partition and is started from `run.sh`.
 - A minimal `-M artosyn` QEMU machine boots the stock kernel to late init.
 
+## Quick start
+
+![Install flow](images/install-flow.svg)
+
+The full guide is [Install](install.html). The short version:
+
+1. Copy `flash/modmenu-sd/plugins.tar.gz` and `install-modmenu.sh` to the SD
+   card root.
+2. On the goggles: `sh /record/install-modmenu.sh`
+3. Check `/local/plugins/pluginctl list`.
+4. Open `http://192.168.3.100:8080/`, or hold **BACK** for the on-screen menu.
+
+![On-screen mod menu](images/modmenu.png)
+
 ## Get the source
 
 Everything is on GitHub:
@@ -36,6 +50,7 @@ work can be reproduced from a legally obtained image.
 
 ## Quick links
 
+- [Install](install.html) — step-by-step plugin, web menu, on-screen menu, SD boot
 - [Research notes](research.html) — bootchain, baseband, RF, userspace, OTA
 - [Plugin API](plugin-api.html) — manifest, lifecycle, CLI, video integration
 - [Mod menu](modmenu.html) — hold BACK for an on-screen menu; plugins, files, script runner
