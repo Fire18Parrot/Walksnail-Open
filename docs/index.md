@@ -60,6 +60,7 @@ work can be reproduced from a legally obtained image.
 ## Quick links
 
 - [Install](install.html) — alpha → 39.44.18 → patched U-Boot → userapp/kernel, then the menus
+- [Prebuilt images](prebuilt.html) — release download, hashes, and the from-OTA build
 - [Research notes](research.html) — bootchain, baseband, RF, userspace, OTA
 - [Plugin API](plugin-api.html) — manifest, lifecycle, CLI, video integration
 - [Mod menu](modmenu.html) — hold BACK for an on-screen menu; plugins, files, script runner

@@ -36,11 +36,13 @@ OpenSnail images. **You cannot skip this step and start with the modified
   <https://walksnail.app/firmware/avatar/20.22.4>
   (`Avatar_Gnd_20.22.4.img`).
 - The official 39.44.18 OTA (`Avatar_Gnd_39.44.18.img`).
-- The OpenSnail images, built locally and **not redistributed**:
-  `work/userapp0_opensnail_full.img`,
-  `work/gnd39/kernel_artosyn.img`,
-  `work/uboot0_v1_welcome2anddy.img`,
-  `work/userapp0_stock_padded.img` (recovery).
+- The OpenSnail images. Download the
+  [prebuilt release](https://github.com/Fire18Parrot/OpenSnail/releases/tag/images-39.44.18)
+  or build them yourself (see [Prebuilt images](prebuilt.html)):
+  `opensnail-userapp-39.44.18.img`,
+  `kernel-gnd2426-artosyn.img`,
+  `uboot0-v1-welcome2anddy.img`,
+  `stock-userapp-recovery.img` (recovery).
 
 ## 1. Open the goggles and wire UART
 
@@ -116,8 +118,10 @@ so it is safe to write from the root shell.
 
 Copy these to the SD card root:
 
-- `work/uboot0_v1_welcome2anddy.img` → `uboot0.img`
-- [`flash/write-mtd.sh`](https://github.com/Fire18Parrot/OpenSnail/blob/main/flash/write-mtd.sh) → `write-mtd.sh`
+- `uboot0-v1-welcome2anddy.img` (release) or
+  `work/uboot0_v1_welcome2anddy.img` → rename/copy to `uboot0.img`
+- [`write-mtd.sh`](https://github.com/Fire18Parrot/OpenSnail/blob/main/flash/write-mtd.sh)
+  (also in the release) → `write-mtd.sh`
 
 On the goggles (UART or SSH):
 
@@ -151,11 +155,11 @@ prompt, not from Linux.
 
 Copy these to the SD card root:
 
-| File on SD | Source | Size |
+| File on SD | Release asset / local source | Size |
 |---|---|---:|
-| `opensnail-userapp.img` | `work/userapp0_opensnail_full.img` | `13631488` (`0xD00000`) |
-| `kernel.img` | `work/gnd39/kernel_artosyn.img` | `8075136` (`0x7B3780`) |
-| `stock-userapp-recovery.img` | `work/userapp0_stock_padded.img` | `13631488` |
+| `opensnail-userapp.img` | `opensnail-userapp-39.44.18.img` / `work/userapp0_opensnail_full.img` | `13631488` (`0xD00000`) |
+| `kernel.img` | `kernel-gnd2426-artosyn.img` / `work/gnd39/kernel_artosyn.img` | `8075136` (`0x7B3780`) |
+| `stock-userapp-recovery.img` | `stock-userapp-recovery.img` / `work/userapp0_stock_padded.img` | `13631488` |
 
 At the U-Boot prompt, run these one at a time and inspect every result:
 

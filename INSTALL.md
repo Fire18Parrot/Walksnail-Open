@@ -4,6 +4,10 @@ Full step-by-step guide with images:
 **[docs/install.md](docs/install.md)** — website:
 <https://fire18parrot.github.io/OpenSnail/install.html>
 
+Prebuilt images:
+<https://github.com/Fire18Parrot/OpenSnail/releases/tag/images-39.44.18>
+(build them yourself: [docs/prebuilt.md](docs/prebuilt.md)).
+
 ![Flash chain](docs/images/flash-chain.svg)
 
 ## Read this first
@@ -64,14 +68,16 @@ cd /record
 sh write-mtd.sh uboot0 uboot0.img
 ```
 
-`uboot0.img` is `work/uboot0_v1_welcome2anddy.img` (498048 bytes,
-SHA-256 `58c07b1ed04a625a9d3ec0b2d66170fb80b7a6823e4ced9a8ec258c6d7c41eef`).
+`uboot0.img` is `uboot0-v1-welcome2anddy.img` from the release (or
+`work/uboot0_v1_welcome2anddy.img`; 498048 bytes, SHA-256
+`58c07b1ed04a625a9d3ec0b2d66170fb80b7a6823e4ced9a8ec258c6d7c41eef`).
 Power-cycle, then enter U-Boot with **`welcome2anddy`**.
 
 ## 5. Write the userapp and kernel from U-Boot
 
-Copy `opensnail-userapp.img` (`work/userapp0_opensnail_full.img`) and
-`kernel.img` (`work/gnd39/kernel_artosyn.img`) to the SD card root.
+Copy the release's `opensnail-userapp-39.44.18.img` (as `opensnail-userapp.img`)
+and `kernel-gnd2426-artosyn.img` (as `kernel.img`) to the SD card root. Local
+builds are `work/userapp0_opensnail_full.img` and `work/gnd39/kernel_artosyn.img`.
 
 ```text
 qspi probe 50000000 slow 4b

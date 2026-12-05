@@ -31,7 +31,9 @@ FPV reception is one possible feature, not the only one.
 
 ## Install (quick start)
 
-The step-by-step guide is [`docs/install.md`](docs/install.md).
+The step-by-step guide is [`docs/install.md`](docs/install.md). Prebuilt images
+are in the [release](https://github.com/Fire18Parrot/OpenSnail/releases/tag/images-39.44.18);
+the reproducible build is in [`docs/prebuilt.md`](docs/prebuilt.md).
 
 **On a stock unit you must root it first.** The chain is: signed alpha 20.22.4
 (renamed to a higher filename version) → official 39.44.18 OTA → patched U-Boot
@@ -82,23 +84,30 @@ extracted/       original vendor firmware packages and unpacked UI assets (local
 ## Repository scope
 
 This repository contains the reverse-engineering notes, host-side tooling, the
-plugin layer and the flash/SD-boot procedures. Vendor firmware images, extracted
-firmware trees and built artifacts are **not redistributed**; they stay in the
-local `work/` and `extracted/` directories. The analysis documents name the
-exact files, offsets and symbols so results can be reproduced from a legally
-obtained firmware image.
+plugin layer and the flash/SD-boot procedures. Official vendor OTAs and
+extracted vendor trees are **not committed**; they stay in the local `work/` and
+`extracted/` directories. The analysis documents name the exact files, offsets
+and symbols so results can be reproduced from a legally obtained firmware
+image. The OpenSnail-built images are published as **GitHub Release assets**
+(`images-39.44.18`), not in the git tree; `tools/build-userapp-image.sh` and
+[`docs/prebuilt.md`](docs/prebuilt.md) reproduce them from an official OTA.
 
 ## Build the base image
 
-The base image is the stock V1 `userapp` JFFS2 tree plus the plugin layer:
+The base image is the stock V1 `userapp` JFFS2 tree plus the plugin layer. The
+reproducible build starts from the official OTA:
 
 ```sh
-mkfs.jffs2 -r work/fs/userapp -o work/userapp0_opensnail.img \
-  -e 0x10000 -s 0x1000 -m priority -x lzo -U -f
+# needs jefferson + mkfs.jffs2 (see docs/prebuilt.md)
+tools/build-userapp-image.sh Avatar_Gnd_39.44.18.img work/userapp0_opensnail_full.img
 ```
 
-The shipped image is padded to the full partition size with `0xff`; see
-`flash/README.md` for the exact file, hashes and U-Boot write commands.
+That extracts the stock tree, overlays `plugin-layer/overlay/plugins`, inserts
+the `pluginctl boot` hook into `shell/run.sh`, and pads to `0xD00000`. The
+patched kernel and U-Boot are built with `tools/patch-kernel-root.py` and
+`tools/patch_uboot_password.py`; full commands and hashes are in
+[`docs/prebuilt.md`](docs/prebuilt.md). Prebuilt assets are in the
+[release](https://github.com/Fire18Parrot/OpenSnail/releases/tag/images-39.44.18).
 
 ## Safety
 
