@@ -409,6 +409,24 @@ Hard rules:
   The Pages run takes ~30–90 s. A stale page still returns 200; check the file
   size or a new marker string.
 
+### Old URL redirect
+
+GitHub redirects renamed **repository** URLs, but not GitHub Pages. The old
+site path `fire18parrot.github.io/OpenSnail/` is kept alive by a tiny companion
+repo, `Fire18Parrot/OpenSnail`:
+
+- `index.html` redirects the root.
+- `install.html`, `prebuilt.html`, `research.html`, `plugin-api.html`,
+  `modmenu.html`, `webui.html` are 200-status redirect stubs (meta refresh plus
+  JS) so old deep links work without JavaScript.
+- `404.html` catches any other subpath and rewrites it to the matching path on
+  `/Walksnail-Open/`, preserving query and fragment.
+
+That repo must be named `OpenSnail`; a Pages project site lives under
+`/<repo>/`. If a new docs page is added, add a matching stub there too. Do not
+delete it while old links are still in the wild. Its README and description
+point at Walksnail-Open.
+
 ### Prebuilt release
 
 - Tag: `images-39.44.18` (latest).
