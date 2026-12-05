@@ -463,8 +463,57 @@ only by whatever privilege `ar_dbg_service` itself runs with (opening
 `/dev/mem` for R/W requires root, so the service is already running as
 root). This is a materially stronger primitive than anything else
 documented in this file, and makes the SD-card injection / HID / button
-GPIO avenues unnecessary in principle — not yet exercised live beyond the
-static confirmation above (no read or write has been sent to the real
-device yet). Next step before anything else: a single, harmless read of a
-known-safe address to confirm this matches the disassembly on real
-hardware, before considering any write.
+GPIO avenues unnecessary in principle.
+
+### Live test (this session) — VTX stopped responding; cause not yet confirmed
+
+Request format used: 13-byte header (`FF 5A 00 <type=1> 00 00 <u32 len LE>
+00 <u16 checksum LE>`) + 8-byte body (`byte0=0` read, `byte1=1` contiguous
+mode, `bytes2-5` = u32 LE physical base address, `bytes6-7` = u16 LE word
+count). Sanity-checked first with the already-known-good `get_sw_ver`
+(type=2), which worked normally.
+
+1. `read_mem(0x00000000, 1)` — **TCP timeout, no response at all.** Consistent
+   with the disassembly's error path: if `mmap()` on the requested page
+   fails, the function returns an error code without ever calling
+   `client_send_ack`, so nothing is sent back. Plausible: physical page 0 is
+   commonly blocked (`CONFIG_STRICT_DEVMEM`-style restriction) or simply
+   unbacked.
+2. Tried three more addresses derived from the kernel uImage header
+   (`work/sky394418/kernel0.img`: `Load Address: 0x83000000, Entry Point:
+   0x83000000`, implying a DRAM base around `0x80000000`):
+   `0x80000000`, `0x83000000`, `0x90000000`. **All three failed at the TCP
+   `connect()` stage itself** (not just a timeout waiting for a reply) —
+   the service, or the whole device, stopped accepting connections.
+3. Checked the UART heartbeat (`/dev/ttyUSB0`, independent of the USB
+   gadget/TCP path) immediately after: it was **mid-stream when it stopped**
+   — 8 `$M` frames arrived in the first ~0.1s of a 5s capture window, then
+   complete silence for the rest of it (not 0 frames from the start, which
+   would look more like "already dead before this capture began").
+4. A second heartbeat capture ~5s later: **0 bytes, 0 frames.** The USB
+   composite gadget (`1d6b:0104`, carrying both the RNDIS/TCP path and the
+   mass-storage path) had also disappeared from `lsusb` by this point. The
+   CH340 UART-to-USB *bridge chip* (`1a86:7523`) was still enumerated, but
+   that's a separate host-side chip and says nothing about the VTX's own
+   state.
+
+**This is not clearly the known finicky-cable disconnect** (which has
+previously only affected the RNDIS interface's host-side IP, not caused a
+mid-capture UART heartbeat stop). The timing — heartbeat running, then
+stopping within seconds of the `0x80000000`/`0x83000000`/`0x90000000` reads —
+is suspicious for an actual crash or hang (e.g. an external/bus abort on an
+address that doesn't resolve to backed DRAM or is otherwise unsafe to access
+this way, escalating past what the kernel's fault handler recovers from, or
+a watchdog reset that's now stuck). **It could also still be the cable** —
+no way to distinguish the two from software alone once the device has gone
+fully silent on both the UART and the USB gadget.
+
+**Stopped all further live `dbg_handle_reg` testing at this point.** No
+writes were ever attempted (every test above was read-only, 1 word). Needs
+a physical check (cable seating, and if that doesn't restore it, a power
+cycle) before any further live work on this primitive. If a power cycle
+clears it, that leans toward crash/hang rather than cable fault (a cable
+fault would be unaffected by power-cycling the VTX itself). If a power
+cycle does *not* clear it, check the cable/connections first before assuming
+anything worse — do not conclude the unit is bricked from software symptoms
+alone.
