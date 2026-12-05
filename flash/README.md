@@ -137,6 +137,9 @@ sha256sum uboot0.img
 sh write-mtd.sh uboot0 uboot0.img
 ```
 
+If the card is mounted at `/media/mmcblk0p1` instead, `cd` there; the script
+writes its backup next to the image.
+
 `uboot0.img` is `work/uboot0_v1_welcome2anddy.img` (498048 bytes, SHA-256
 `58c07b1ed04a625a9d3ec0b2d66170fb80b7a6823e4ced9a8ec258c6d7c41eef`). The
 script backs up the current partition to `/record`, erases, writes, and verifies

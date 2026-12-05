@@ -127,6 +127,9 @@ sha256sum uboot0.img
 sh write-mtd.sh uboot0 uboot0.img
 ```
 
+If the card is mounted elsewhere (for example `/media/mmcblk0p1`), `cd` there
+instead; the script writes its backup next to the image.
+
 Expected size and hash:
 
 ```text
