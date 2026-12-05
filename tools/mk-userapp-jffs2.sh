@@ -4,7 +4,7 @@
 #   tools/mk-userapp-jffs2.sh [tree] [out.jffs2]
 #
 # Default input:  work/fs/userapp   (stock 39.44.18 tree + plugin layer)
-# Default output: work/opensnail-userapp.jffs2
+# Default output: work/walksnail-open-userapp.jffs2
 #
 # This only writes under work/. Flashing is a separate, approved step; see
 # flash/README.md. The image is padded to the partition size so a raw `qspi
@@ -13,7 +13,7 @@
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 SRC=${1:-$ROOT/work/fs/userapp}
-OUT=${2:-$ROOT/work/opensnail-userapp.jffs2}
+OUT=${2:-$ROOT/work/walksnail-open-userapp.jffs2}
 MKFS=${MKFS_JFFS2:-$ROOT/work/tools/mtd/usr/bin/mkfs.jffs2}
 SIZE=$((0xd00000))          # 13 MiB, userapp0/userapp1 partition size
 ERASE=$((0x10000))          # 64 KiB erase block
@@ -21,7 +21,7 @@ ERASE=$((0x10000))          # 64 KiB erase block
 [ -d "$SRC" ] || { echo "missing input tree: $SRC" >&2; exit 1; }
 [ -x "$MKFS" ] || { echo "missing mkfs.jffs2: $MKFS" >&2; exit 1; }
 
-TMP=$(mktemp -d /tmp/opensnail-userapp.XXXXXX) || exit 1
+TMP=$(mktemp -d /tmp/walksnail-open-userapp.XXXXXX) || exit 1
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 
 # Copy the tree so runtime state created by host testing never ships.

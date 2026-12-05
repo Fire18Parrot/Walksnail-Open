@@ -7,17 +7,17 @@ The release contains the images that the install guide writes. They are
 published as **GitHub Release assets** (not in the git tree) because they are
 large and contain vendor-derived code.
 
-**[Download the prebuilt images](https://github.com/Fire18Parrot/OpenSnail/releases/tag/images-39.44.18)**
+**[Download the prebuilt images](https://github.com/Fire18Parrot/Walksnail-Open/releases/tag/images-39.44.18)**
 
 ## What is in the release
 
 | Asset | Size | SHA-256 | Written to |
 |---|---:|---|---|
-| `opensnail-userapp-39.44.18.img` | `13631488` (`0xD00000`) | `5dece796…6873e23` | `userapp0` `0x1060000`, `userapp1` `0x1D60000` |
+| `walksnail-open-userapp-39.44.18.img` | `13631488` (`0xD00000`) | `3679668a…179cf0d` | `userapp0` `0x1060000`, `userapp1` `0x1D60000` |
 | `kernel-gnd2426-artosyn.img` | `8075136` (`0x7B3780`) | `9cb42d14…cbff7` | `kernel` `0x840000` |
 | `uboot0-v1-welcome2anddy.img` | `498048` (`0x79980`) | `58c07b1e…c41eef` | `uboot0` `0x740000` |
 | `stock-userapp-recovery.img` | `13631488` (`0xD00000`) | `5fc91cf1…87147c` | both userapp slots (recovery) |
-| `write-mtd.sh` | — | `7ed0c14c…1052df` | SD card root |
+| `write-mtd.sh` | — | `adddfcb6…b7c164c` | SD card root |
 
 Full hashes are in `SHA256SUMS.txt` inside the release (or `dist/SHA256SUMS.txt`
 in a local build).
@@ -50,7 +50,7 @@ export MKFS_JFFS2=/path/to/mkfs.jffs2
 ### One command
 
 ```sh
-tools/build-userapp-image.sh Avatar_Gnd_39.44.18.img work/userapp0_opensnail_full.img
+tools/build-userapp-image.sh Avatar_Gnd_39.44.18.img work/userapp0_walksnail-open_full.img
 ```
 
 The script:
@@ -79,7 +79,7 @@ cp -a plugin-layer/overlay/plugins/. work/build-userapp/tree/plugins/
 #       /local/plugins/pluginctl boot "$BOARD_VER" "$HW_VER"
 #   fi
 
-tools/mk-userapp-jffs2.sh work/build-userapp/tree work/userapp0_opensnail_full.img
+tools/mk-userapp-jffs2.sh work/build-userapp/tree work/userapp0_walksnail-open_full.img
 ```
 
 ## Build the patched kernel
@@ -147,7 +147,7 @@ Expected hash:
 ## Verify everything
 
 ```sh
-sha256sum work/userapp0_opensnail_full.img \
+sha256sum work/userapp0_walksnail-open_full.img \
           work/gnd39/kernel_artosyn.img \
           work/uboot0_v1_welcome2anddy.img \
           work/userapp0_stock_padded.img
@@ -159,7 +159,7 @@ Compare against `flash/SHA256SUMS` (local build) or the release's
 ## Notes on redistribution
 
 The git repository does **not** contain the official Walksnail OTAs or the
-extracted vendor trees. The prebuilt release contains the OpenSnail-modified
+extracted vendor trees. The prebuilt release contains the Walksnail-Open-modified
 images for hardware owners; the unmodified stock recovery image is included only
 so a failed flash can be reverted. Obtain the official firmware from Walksnail
 and follow their terms.

@@ -3,11 +3,11 @@ layout: page
 title: Install
 ---
 
-OpenSnail adds a plugin layer and two menus to the **Walksnail Avatar HD Goggles
+Walksnail-Open adds a plugin layer and two menus to the **Walksnail Avatar HD Goggles
 V1** (Fat Shark Dominator HD). The menus are easy to install **once the goggles
 are rooted**. Getting root is the part that needs the firmware chain below.
 
-![OpenSnail flash chain](images/flash-chain.svg)
+![Walksnail-Open flash chain](images/flash-chain.svg)
 
 ## Why the alpha firmware comes first
 
@@ -20,7 +20,7 @@ A stock 39.44.18 unit has no usable write channel:
 The alpha **20.22.4** OTA is a **signed** Walksnail image, and it ships a known
 root password and a plaintext U-Boot password. Flashing it first gives you a
 root shell and a U-Boot console; those are the write channels used for the
-OpenSnail images. **You cannot skip this step and start with the modified
+Walksnail-Open images. **You cannot skip this step and start with the modified
 `userapp`.**
 
 > The passwords are lowercase exactly:
@@ -36,10 +36,10 @@ OpenSnail images. **You cannot skip this step and start with the modified
   <https://walksnail.app/firmware/avatar/20.22.4>
   (`Avatar_Gnd_20.22.4.img`).
 - The official 39.44.18 OTA (`Avatar_Gnd_39.44.18.img`).
-- The OpenSnail images. Download the
-  [prebuilt release](https://github.com/Fire18Parrot/OpenSnail/releases/tag/images-39.44.18)
+- The Walksnail-Open images. Download the
+  [prebuilt release](https://github.com/Fire18Parrot/Walksnail-Open/releases/tag/images-39.44.18)
   or build them yourself (see [Prebuilt images](prebuilt.html)):
-  `opensnail-userapp-39.44.18.img`,
+  `walksnail-open-userapp-39.44.18.img`,
   `kernel-gnd2426-artosyn.img`,
   `uboot0-v1-welcome2anddy.img`,
   `stock-userapp-recovery.img` (recovery).
@@ -96,7 +96,7 @@ U-Boot console.
 
 ## 3. Apply the official 39.44.18 OTA
 
-The OpenSnail `userapp` and kernel are built for the 39.44.18 layout
+The Walksnail-Open `userapp` and kernel are built for the 39.44.18 layout
 (`userapp0` / `userapp1` / `uiapp`), so restore that userland now.
 
 1. Put the official signed `Avatar_Gnd_39.44.18.img` on the SD card root.
@@ -120,7 +120,7 @@ Copy these to the SD card root:
 
 - `uboot0-v1-welcome2anddy.img` (release) or
   `work/uboot0_v1_welcome2anddy.img` → rename/copy to `uboot0.img`
-- [`write-mtd.sh`](https://github.com/Fire18Parrot/OpenSnail/blob/main/flash/write-mtd.sh)
+- [`write-mtd.sh`](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/flash/write-mtd.sh)
   (also in the release) → `write-mtd.sh`
 
 On the goggles (UART or SSH):
@@ -148,7 +148,7 @@ the backup printed by the script.
 Power-cycle. Tap Enter during `bootdelay`; the U-Boot console now opens with
 **`welcome2anddy`**.
 
-## 5. Write the OpenSnail userapp and patched kernel from U-Boot
+## 5. Write the Walksnail-Open userapp and patched kernel from U-Boot
 
 `userapp0` is live, so write both userapp slots and the kernel from the U-Boot
 prompt, not from Linux.
@@ -157,7 +157,7 @@ Copy these to the SD card root:
 
 | File on SD | Release asset / local source | Size |
 |---|---|---:|
-| `opensnail-userapp.img` | `opensnail-userapp-39.44.18.img` / `work/userapp0_opensnail_full.img` | `13631488` (`0xD00000`) |
+| `walksnail-open-userapp.img` | `walksnail-open-userapp-39.44.18.img` / `work/userapp0_walksnail-open_full.img` | `13631488` (`0xD00000`) |
 | `kernel.img` | `kernel-gnd2426-artosyn.img` / `work/gnd39/kernel_artosyn.img` | `8075136` (`0x7B3780`) |
 | `stock-userapp-recovery.img` | `stock-userapp-recovery.img` / `work/userapp0_stock_padded.img` | `13631488` |
 
@@ -176,9 +176,9 @@ default `bootcmd` uses 100 MHz). If `mmc 0:1` is not the SD FAT partition, use
 the device/partition shown by `mmc list` / `mmc part`.
 
 ```text
-fatload mmc 0:1 0x82000000 opensnail-userapp.img
+fatload mmc 0:1 0x82000000 walksnail-open-userapp.img
 qspi update 0x82000000 0x1060000 0xD00000
-fatload mmc 0:1 0x82000000 opensnail-userapp.img
+fatload mmc 0:1 0x82000000 walksnail-open-userapp.img
 qspi update 0x82000000 0x1D60000 0xD00000
 fatload mmc 0:1 0x82000000 kernel.img
 qspi update 0x82000000 0x840000 0x7B3780
@@ -189,7 +189,7 @@ reset
 and capture the complete UART log. The repeated `fatload` is deliberate: it
 reloads known-good data before the second slot write.
 
-## 6. Verify OpenSnail
+## 6. Verify Walksnail-Open
 
 Let the goggles boot normally. The modified userapp starts the plugin
 supervisor from `/local/shell/run.sh`.
@@ -259,7 +259,7 @@ It does not touch the kernel, DTB, U-Boot, RTOS, or the verified boot chain.
 |---|---:|---:|---|
 | `uboot0` (patched) | `0x740000` | `0x80000` | `58c07b1e…c41eef` |
 | `kernel` (patched gnd2426) | `0x840000` | `0x800000` | `9cb42d14…cbff7` |
-| `userapp0` | `0x1060000` | `0xD00000` | `5dece796…6873e23` |
+| `userapp0` | `0x1060000` | `0xD00000` | `3679668a…179cf0d` |
 | `userapp1` | `0x1D60000` | `0xD00000` | same image |
 
 These are absolute offsets for U-Boot's `qspi update`; it does not add

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Host-side smoke test for the OpenSnail plugin layer.
+# Host-side smoke test for the Walksnail-Open plugin layer.
 #
 #   tools/plugin-test.sh          fast checks (install/start/stop/deps/pack)
 #   tools/plugin-test.sh --long   also runs the supervisor for ~18 s
@@ -10,7 +10,7 @@
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 SRC=$ROOT/plugin-layer/overlay/plugins
-TMP=$(mktemp -d /tmp/opensnail-plugins.XXXXXX) || exit 1
+TMP=$(mktemp -d /tmp/walksnail-open-plugins.XXXXXX) || exit 1
 LONG=0
 [ "${1:-}" = "--long" ] && LONG=1
 
@@ -71,9 +71,9 @@ ctl install plugins/examples/recordwatch --enable >/dev/null || fail "install re
 PLUGIN_SD="$TMP/record" PLUGIN_INTERVAL=1 ctl start recordwatch >/dev/null \
     || fail "start recordwatch"
 sleep 1
-: > "$TMP/record/opensnail-test.mp4"
+: > "$TMP/record/walksnail-open-test.mp4"
 sleep 2
-ctl logs recordwatch 20 | grep -q 'new .*opensnail-test.mp4' \
+ctl logs recordwatch 20 | grep -q 'new .*walksnail-open-test.mp4' \
     || fail "recordwatch did not see the new file"
 ctl stop recordwatch >/dev/null || fail "stop recordwatch"
 ok "recordwatch"

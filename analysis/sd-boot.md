@@ -10,12 +10,12 @@ Verified output:
 ```text
 Starting kernel ...
 ===========================================================
-  OpenSnail custom initramfs  --  booted from SD card
+  Walksnail-Open custom initramfs  --  booted from SD card
   kernel: Linux (none) 4.9.38 #6 SMP Sat Jun 25 21:31:31 CST 2022 armv7l GNU/Linux
 ===========================================================
-[opensnail] starting plugin layer (/plugins)
-[opensnail] plugin log: /tmp/opensnail-plugins.log
-[opensnail] dropping to root shell
+[walksnail-open] starting plugin layer (/plugins)
+[walksnail-open] plugin log: /tmp/walksnail-open-plugins.log
+[walksnail-open] dropping to root shell
 / #
 ```
 
@@ -25,11 +25,11 @@ Starting kernel ...
 |---|---|
 | `work/usb-boot/kernel.img` | stock alpha uImage kernel (unchanged) |
 | `work/usb-boot/dtb.img` | stock alpha device tree |
-| `work/usb-boot/opensnail-initrd.img` | **our** initramfs, wrapped as a U-Boot `RAMDISK` uImage |
+| `work/usb-boot/walksnail-open-initrd.img` | **our** initramfs, wrapped as a U-Boot `RAMDISK` uImage |
 | `tools/mk-custom-initramfs.sh` | builds the initramfs tree (static busybox + `plugin-layer/overlay/plugins` + our `/init`) |
 | `tools/mkuimage.py` | wraps the cpio as a uImage (`--type 3`) |
 
-`opensnail-initrd.img` payload is an **uncompressed newc cpio** (see constraints).
+`walksnail-open-initrd.img` payload is an **uncompressed newc cpio** (see constraints).
 
 For the 39.44.18 test set (`work/usb-boot39/`), `kernel.img` is the patched
 `gnd2426` image: root is `artosyn` and the stock copy is kept as
@@ -41,10 +41,10 @@ root password.
 
 ```text
 setenv initrd_high 0xffffffff
-setenv bootargs console=ttyS0,115200,earlyprintk loglevel=1,quiet ddr_type=4 ddr_freq=2133 ddr_width=32 mem=0x20000000@0x80000000 mtdparts=40c00000.qspi:64k@0(romcode),512k(spl0),512k(spl1),64k(gpt),2M(factory),3584K(logo),64K(env0),64K(env1),256K(optee0),256K(optee1),512K(uboot0),512K(uboot1),8M(kernel),64K(dtb),29824K(userapp),6M(a7_rtos) part_info=3927 rdinit=/opensnail-init
+setenv bootargs console=ttyS0,115200,earlyprintk loglevel=1,quiet ddr_type=4 ddr_freq=2133 ddr_width=32 mem=0x20000000@0x80000000 mtdparts=40c00000.qspi:64k@0(romcode),512k(spl0),512k(spl1),64k(gpt),2M(factory),3584K(logo),64K(env0),64K(env1),256K(optee0),256K(optee1),512K(uboot0),512K(uboot1),8M(kernel),64K(dtb),29824K(userapp),6M(a7_rtos) part_info=3927 rdinit=/walksnail-open-init
 
 fatload mmc 0:1 0x83000000 kernel.img
-fatload mmc 0:1 0x85000000 opensnail-initrd.img
+fatload mmc 0:1 0x85000000 walksnail-open-initrd.img
 fatload mmc 0:1 0x83800000 dtb.img
 bootm 0x83000000 0x85000000 0x83800000
 ```
@@ -73,8 +73,8 @@ Notes:
    with no decompressor.
 
 4. **The vendor initramfs ships its own `/init`** (an ELF binary) which wins if
-   we also use `/init`. **Fix:** name ours `/opensnail-init` and pass
-   `rdinit=/opensnail-init`.
+   we also use `/init`. **Fix:** name ours `/walksnail-open-init` and pass
+   `rdinit=/walksnail-open-init`.
 
 Because an external initrd is unpacked **on top of** the built-in one, files we
 ship overwrite same-named vendor files, and vendor files we don't ship remain
@@ -85,7 +85,7 @@ ship overwrite same-named vendor files, and vendor files we don't ship remain
 - Run *any* AR9201 kernel + *any* initramfs from the SD card, repeatedly, with
   no flash wear and no brick risk — a full test bench for the plugin layer.
 - The plugin layer (`/plugins/pluginctl`, `supervisor.sh`) is present in the
-  custom image; `sh /plugins/pluginctl` and `cat /tmp/opensnail-plugins.log`
+  custom image; `sh /plugins/pluginctl` and `cat /tmp/walksnail-open-plugins.log`
   exercise it.
 
 ## Next steps

@@ -57,7 +57,7 @@ against QEMU **v11.2.0-rc3**:
 git clone https://gitlab.com/qemu-project/qemu.git
 cd qemu
 git checkout v11.2.0-rc3
-git apply /path/to/OpenSnail/tools/qemu/artosyn-machine.patch
+git apply /path/to/Walksnail-Open/tools/qemu/artosyn-machine.patch
 mkdir build && cd build
 ../configure --target-list=arm-softmmu --disable-werror --disable-docs \
   --disable-tools --disable-guest-agent --disable-gtk --disable-sdl \
@@ -92,7 +92,7 @@ tools/qemu/setup-root.sh
 # or, to fetch the emulator:
 cd /tmp && curl -sSLO https://ftp.debian.org/debian/pool/main/q/qemu/qemu-user-static_7.2+dfsg-7+deb12u18+b3_amd64.deb
 ar p qemu-user-static_7.2*.deb data.tar.xz | tar xJ
-cp usr/bin/qemu-arm-static /home/cynyx/OpenSnail/work/qemu/bin/
+cp usr/bin/qemu-arm-static /home/cynyx/Walksnail-Open/work/qemu/bin/
 ```
 
 ## Run

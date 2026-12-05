@@ -33,7 +33,7 @@ def main():
         return 2
     img_path = sys.argv[1]
     key_path = sys.argv[2] if len(sys.argv) > 2 else (
-        "/home/cynyx/OpenSnail/work/sky_extracted/initramfs/etc/"
+        "/home/cynyx/Walksnail-Open/work/sky_extracted/initramfs/etc/"
         "artosyn_upgrade_public_rsa2048.pem")
     d = open(img_path, "rb").read()
     if d[:4] != b"OTRA":

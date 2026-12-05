@@ -1,9 +1,9 @@
 ---
 layout: page
-title: OpenSnail
+title: Walksnail-Open
 ---
 
-OpenSnail is reverse-engineering and open-firmware work for the **Walksnail
+Walksnail-Open is reverse-engineering and open-firmware work for the **Walksnail
 Avatar HD Goggles V1** (Fat Shark Dominator HD), built around the Artosyn
 **AR9201** SoC.
 
@@ -25,7 +25,7 @@ stable base image that is flashed once and extended with sideloaded plugins.
 
 ## Quick start
 
-![OpenSnail flash chain](images/flash-chain.svg)
+![Walksnail-Open flash chain](images/flash-chain.svg)
 
 The full guide is [Install](install.html). The short version, on a stock unit:
 
@@ -34,7 +34,7 @@ The full guide is [Install](install.html). The short version, on a stock unit:
    This gives root / `artosyn` and U-Boot / `welcome2anddy`.
 2. Apply the official **39.44.18** OTA (keeps the alpha kernel, so root stays
    `artosyn`).
-3. Write the patched U-Boot from the Linux root shell, then write the OpenSnail
+3. Write the patched U-Boot from the Linux root shell, then write the Walksnail-Open
    `userapp` and kernel from the U-Boot console.
 4. Open `http://192.168.3.100:8080/`, or hold **BACK** for the on-screen menu.
 
@@ -50,7 +50,7 @@ sh /record/install-modmenu.sh
 
 Everything is on GitHub:
 
-**[github.com/Fire18Parrot/OpenSnail](https://github.com/Fire18Parrot/OpenSnail)**
+**[github.com/Fire18Parrot/Walksnail-Open](https://github.com/Fire18Parrot/Walksnail-Open)**
 
 The public repository contains the research notes, host tooling, the plugin
 layer and the flash/SD-boot procedures. Vendor firmware images and extracted
@@ -65,9 +65,9 @@ work can be reproduced from a legally obtained image.
 - [Plugin API](plugin-api.html) — manifest, lifecycle, CLI, video integration
 - [Mod menu](modmenu.html) — hold BACK for an on-screen menu; plugins, files, script runner
 - [Web mod menu](webui.html) — browser UI over USB; plugins, files, script runner
-- [Flash guide](https://github.com/Fire18Parrot/OpenSnail/blob/main/flash/README.md)
-- [Plugin layer source](https://github.com/Fire18Parrot/OpenSnail/tree/main/plugin-layer)
-- [QEMU machine](https://github.com/Fire18Parrot/OpenSnail/blob/main/tools/qemu/artosyn.c)
+- [Flash guide](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/flash/README.md)
+- [Plugin layer source](https://github.com/Fire18Parrot/Walksnail-Open/tree/main/plugin-layer)
+- [QEMU machine](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/tools/qemu/artosyn.c)
 
 ## Safety
 

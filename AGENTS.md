@@ -1,4 +1,4 @@
-# AGENTS.md — OpenSnail working guide
+# AGENTS.md — Walksnail-Open working guide
 
 This file is for any agent (or human) working in this repository. Read it before
 touching firmware, flash scripts, device partitions, the VTX, or the published
@@ -14,7 +14,7 @@ known to work.
   two menus (on-screen + browser) run on the goggles. A separate VTX research
   track lives in `analysis/vtx-root.md`.
 - **Goggles root chain:** signed **alpha 20.22.4** first → official
-  **39.44.18** OTA → patched U-Boot → OpenSnail userapp + kernel. Never start
+  **39.44.18** OTA → patched U-Boot → Walksnail-Open userapp + kernel. Never start
   with the modified userapp on a stock unit.
 - **Credentials are lowercase exactly:** Linux root **`artosyn`**, U-Boot
   console **`welcome2anddy`** (alpha and patched V1 U-Boot).
@@ -26,7 +26,7 @@ known to work.
   `tools/patch-kernel-root.py`, `tools/patch_uboot_password.py`,
   `tools/qemu/firmware-test.sh`.
 - **Never commit vendor firmware or extracted vendor trees.** `*.img`, `work/`
-  and `extracted/` are gitignored. Prebuilt OpenSnail images live in the GitHub
+  and `extracted/` are gitignored. Prebuilt Walksnail-Open images live in the GitHub
   Release `images-39.44.18`, not in the git tree.
 - **Docs/site:** edit `docs/`, keep `docs/_config.yml` nav current, push, then
   check the Pages build.
@@ -140,7 +140,7 @@ repo.
 ### 4.2 Userapp image (from the official OTA)
 
 ```sh
-tools/build-userapp-image.sh Avatar_Gnd_39.44.18.img work/userapp0_opensnail_full.img
+tools/build-userapp-image.sh Avatar_Gnd_39.44.18.img work/userapp0_walksnail-open_full.img
 ```
 
 It extracts `userapp0.img`, extracts the JFFS2 with `jefferson`, overlays
@@ -159,11 +159,11 @@ tools/build-userapp-image.sh Avatar_Gnd_39.44.18.img out.img
 Padded JFFS2 only (already-extracted tree):
 
 ```sh
-tools/mk-userapp-jffs2.sh work/fs/userapp work/userapp0_opensnail_full.img
+tools/mk-userapp-jffs2.sh work/fs/userapp work/userapp0_walksnail-open_full.img
 ```
 
 Expected release hash:
-`5dece79664f4c480556916d849d5acd76441aa48f7760fb3fa816c9906873e23`.
+`3679668a2dc0b3224bc45ce2e1959ba4af24885293fe97e5915d03a8e179cf0d`.
 A fresh build can differ because JFFS2 stores timestamps; content is
 equivalent.
 
@@ -210,7 +210,7 @@ Pad `work/gnd_extracted/userapp0.img` to `0xD00000` with `0xff` (see
 ./flash/stage-sd.sh work/flash-sd
 ```
 
-Copies `opensnail-userapp.img`, `stock-userapp-recovery.img`, `uboot0.img`,
+Copies `walksnail-open-userapp.img`, `stock-userapp-recovery.img`, `uboot0.img`,
 `kernel.img`, `write-mtd.sh`, the README/commands, and a checksum file. It only
 copies to a directory; it never writes a block device.
 
@@ -403,7 +403,7 @@ Hard rules:
   `python3 -c 'import xml.etree.ElementTree as ET; ET.parse("...")'`.
 - After pushing, verify:
   ```sh
-  curl -s -o /dev/null -w '%{http_code}\n' https://fire18parrot.github.io/OpenSnail/install.html
+  curl -s -o /dev/null -w '%{http_code}\n' https://fire18parrot.github.io/Walksnail-Open/install.html
   gh run list --limit 1
   ```
   The Pages run takes ~30–90 s. A stale page still returns 200; check the file
@@ -518,7 +518,7 @@ tools/plugin-test.sh
 tools/plugin-test.sh --long
 
 # build images
-tools/build-userapp-image.sh Avatar_Gnd_39.44.18.img work/userapp0_opensnail_full.img
+tools/build-userapp-image.sh Avatar_Gnd_39.44.18.img work/userapp0_walksnail-open_full.img
 python3 tools/patch-kernel-root.py work/gnd2426_extracted/kernel.img work/gnd39/kernel_artosyn.img --password artosyn
 python3 tools/patch_uboot_password.py work/gnd_extracted/uboot0.img welcome2anddy work/uboot0_v1_welcome2anddy.img --scheme md5
 
@@ -535,7 +535,7 @@ tools/qemu/firmware-test.sh doctor
 tools/qemu/firmware-test.sh smoke
 
 # site
-curl -s -o /dev/null -w '%{http_code}\n' https://fire18parrot.github.io/OpenSnail/install.html
+curl -s -o /dev/null -w '%{http_code}\n' https://fire18parrot.github.io/Walksnail-Open/install.html
 gh run list --limit 1
 ```
 
@@ -545,7 +545,7 @@ gh run list --limit 1
 
 | Image | SHA-256 |
 |---|---|
-| `work/userapp0_opensnail_full.img` | `5dece79664f4c480556916d849d5acd76441aa48f7760fb3fa816c9906873e23` |
+| `work/userapp0_walksnail-open_full.img` | `3679668a2dc0b3224bc45ce2e1959ba4af24885293fe97e5915d03a8e179cf0d` |
 | `work/gnd39/kernel_artosyn.img` | `9cb42d14b8cf36fad1b7e3179f287655f713779b2c82ed674843cbbc877cbff7` |
 | `work/uboot0_v1_welcome2anddy.img` | `58c07b1ed04a625a9d3ec0b2d66170fb80b7a6823e4ced9a8ec258c6d7c41eef` |
 | `work/userapp0_stock_padded.img` | `5fc91cf1b50bde4910f94fa9474c5b3e3a022d25d0b1f5bab312c88bea87147c` |
@@ -554,4 +554,4 @@ gh run list --limit 1
 | `Avatar_Gnd_39.44.18.img` | `cf503213e3aa6d66ba22dd84fb69269518def3e6d4da8c76f98d279a5c3a1723` |
 
 Release assets and full checksums:
-<https://github.com/Fire18Parrot/OpenSnail/releases/tag/images-39.44.18>
+<https://github.com/Fire18Parrot/Walksnail-Open/releases/tag/images-39.44.18>

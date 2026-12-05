@@ -1,4 +1,4 @@
-OpenSnail plugin layer
+Walksnail-Open plugin layer
 ======================
 
 This directory is the plugin/sideload layer for the Avatar HD Goggles V1
@@ -68,7 +68,7 @@ Writing and validating a plugin
   pluginctl run myplugin          # foreground, real environment
 
 The full manifest/environment/CLI contract is in docs/plugin-api.md in the
-OpenSnail source tree. The supervisor honours `depends`, `order`, `wait_for`,
+Walksnail-Open source tree. The supervisor honours `depends`, `order`, `wait_for`,
 `restart`, `max_restarts` and `restart_delay`.
 
 Sideload from an SD card

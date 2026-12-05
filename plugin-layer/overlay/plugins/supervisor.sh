@@ -1,5 +1,5 @@
 #!/bin/sh
-# OpenSnail plugin supervisor.
+# Walksnail-Open plugin supervisor.
 # Started once at boot by `pluginctl boot`; reconciles enabled plugins,
 # restarts crashed ones with backoff, and scans the SD card for new archives.
 

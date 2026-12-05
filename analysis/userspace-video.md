@@ -23,7 +23,7 @@ From `work/fs/userapp/shell/run.sh`:
    `/tmp/GlassesUI -qws -nomouse -t $BOARD_VER -v $HW_VER` with
    `QT_QPA_PLATFORM=linuxfb:fb=/dev/fb0:...:size=1920x1080`.
 
-The `run.sh` lines that call `/local/plugins/pluginctl boot` are the OpenSnail
+The `run.sh` lines that call `/local/plugins/pluginctl boot` are the Walksnail-Open
 addition, not stock startup. `run.sh` itself does not start `dbus-daemon`; the
 clean-system `start_fb.sh` does.
 

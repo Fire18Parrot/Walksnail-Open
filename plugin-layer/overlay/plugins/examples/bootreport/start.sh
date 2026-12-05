@@ -11,7 +11,7 @@ out() {
     printf '%s\n' "$*" | tee -a "$REPORT" 2>/dev/null
 }
 
-out "=== OpenSnail boot report $(date '+%Y-%m-%d %H:%M:%S') ==="
+out "=== Walksnail-Open boot report $(date '+%Y-%m-%d %H:%M:%S') ==="
 out "id=$PLUGIN_ID board=${PLUGIN_BOARD_VER:-?} hw=${PLUGIN_HW_VER:-?} api=$PLUGIN_API"
 
 out "--- kernel ---"

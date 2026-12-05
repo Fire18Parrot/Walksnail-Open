@@ -17,7 +17,7 @@ QSPI NOR
             -> mount userapp at /local
             -> /local/shell/run.sh
               -> stock services + boot_assist (A7 RTOS) + GlassesUI
-              -> OpenSnail /local/plugins/pluginctl boot (added only in our image)
+              -> Walksnail-Open /local/plugins/pluginctl boot (added only in our image)
 ```
 
 ## 1. ROM
@@ -116,7 +116,7 @@ validity.
 
 The OTA file itself has no real GPT. Its four `EFI PART` byte sequences are in
 embedded ARM code. The device GPT is only on flash and is not changed by the
-OpenSnail `userapp` write.
+Walksnail-Open `userapp` write.
 
 ## 4. Partition map
 
@@ -141,7 +141,7 @@ used for raw U-Boot writes:
 | 13 | uiapp | `0x2950000` | `0x2a60000` | `0xf00000` |
 | 14 | a7_rtos | `0x3850000` | `0x3960000` | `0x600000` |
 
-Only `userapp0` and `userapp1` are written by the current OpenSnail flash plan.
+Only `userapp0` and `userapp1` are written by the current Walksnail-Open flash plan.
 
 ## 5. Linux and DTB
 
@@ -173,7 +173,7 @@ not shipped in the V1 OTA).
 - `run.sh` is invoked with the app profile, flash type, RTOS partition, and CEVA
   partition arguments.
 
-The OpenSnail image writes both userapp slots because the live GPT and active
+The Walksnail-Open image writes both userapp slots because the live GPT and active
 slot cannot be inferred from the OTA.
 
 ## 7. Stock userspace launch order
@@ -190,7 +190,7 @@ From `work/fs/userapp/shell/run.sh` and `gui_run.sh`:
    appears.
 7. `bb_match -t 1` and `gui_run.sh` start the link matching and Qt UI path.
 8. `GlassesUI` runs as `/tmp/GlassesUI -qws -nomouse -t <board> -v <hw>`.
-9. The OpenSnail image adds `pluginctl boot "$BOARD_VER" "$HW_VER"` near the end,
+9. The Walksnail-Open image adds `pluginctl boot "$BOARD_VER" "$HW_VER"` near the end,
    without removing the stock services.
 
 ## 8. Trust boundaries relevant to feature work
@@ -204,5 +204,5 @@ From `work/fs/userapp/shell/run.sh` and `gui_run.sh`:
 | `userapp` JFFS2 | mounted by initramfs; no userspace signature check found | preferred persistent feature/plugin layer |
 | A7 RTOS via `boot_assist` | OTRA magic + byte-sum | instrumentable in principle, higher risk; see baseband doc |
 
-The supported OpenSnail base therefore changes only `userapp`, preserving the
+The supported Walksnail-Open base therefore changes only `userapp`, preserving the
 boot chain and stock recovery path.

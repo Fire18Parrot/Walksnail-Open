@@ -1,4 +1,4 @@
-# OpenSnail analysis index
+# Walksnail-Open analysis index
 
 Reverse-engineering notes for the Walksnail Avatar HD Goggles V1
 (`Avatar_Gnd_39.44.18.img`, board type 0). Each document separates confirmed

@@ -1,9 +1,9 @@
 # Brick recovery and first flash (V1)
 
 This covers the official Walksnail serial/USB recovery procedure and the two
-OpenSnail paths that use the same hardware. Read the whole page before starting.
+Walksnail-Open paths that use the same hardware. Read the whole page before starting.
 
-For a normal OpenSnail install, use [`../docs/install.md`](../docs/install.md).
+For a normal Walksnail-Open install, use [`../docs/install.md`](../docs/install.md).
 The important prerequisite: a stock 39.44.18 unit has no known root password and
 no known U-Boot console token, so the signed **alpha 20.22.4** OTA must be
 flashed first. This page is for recovery and for users who already have root.
@@ -26,7 +26,7 @@ flashed first. This page is for recovery and for users who already have root.
 
 ## Path A — official recovery / restore stock firmware
 
-Use this to unbrick, or to return to stock after trying OpenSnail.
+Use this to unbrick, or to return to stock after trying Walksnail-Open.
 
 1. Download the official goggle firmware.
 2. Copy it to the USB stick and rename it exactly:
@@ -42,7 +42,7 @@ Use this to unbrick, or to return to stock after trying OpenSnail.
    update path instead, with a higher filename version (e.g.
    `Avatar_Gnd_99.99.99.img`). The filename bypasses the anti-downgrade check;
    the payload is still the signed alpha image, so the RSA check passes. This is
-   the confirmed downgrade path used by the OpenSnail install.
+   the confirmed downgrade path used by the Walksnail-Open install.
 3. With the power switch **off**, plug in the battery.
 4. **Press and hold `u`** on the serial keyboard while switching power on.
 5. Release `u` once the console starts printing.
@@ -59,10 +59,10 @@ If no upgrade prompt appears, repeat the power-on while holding `u`.
 **Important:** this path runs U-Boot's `do_upgrade` stack, which prints
 `Verify upgrade image...` and `Verify upgrade image success`, and aborts on
 `signature verify failed` / `sanity check failed`. A modified OTA will **not**
-flash here. Do not rename an OpenSnail image to the official filename and expect
+flash here. Do not rename an Walksnail-Open image to the official filename and expect
 it to work.
 
-## Path B — flash OpenSnail from the patched U-Boot prompt
+## Path B — flash Walksnail-Open from the patched U-Boot prompt
 
 This uses the same UART and USB/SD, but stops at the U-Boot prompt instead of
 launching the verified USB updater. It requires the **patched** `uboot0`
@@ -70,10 +70,10 @@ launching the verified USB updater. It requires the **patched** `uboot0`
 [`../docs/install.md`](../docs/install.md) stages 1–3 first (alpha → 39.44.18 →
 write patched `uboot0` from Linux).
 
-1. Put the OpenSnail images on the USB stick or SD card (FAT partition, root):
+1. Put the Walksnail-Open images on the USB stick or SD card (FAT partition, root):
 
    ```text
-   opensnail-userapp.img          (from work/flash-sd/)
+   walksnail-open-userapp.img          (from work/flash-sd/)
    kernel.img                     (patched gnd2426)
    stock-userapp-recovery.img     (keep this too)
    ```
@@ -95,14 +95,14 @@ write patched `uboot0` from Linux).
 
    ```text
    qspi probe 50000000 slow 4b
-   fatload usb 0:1 0x82000000 opensnail-userapp.img
+   fatload usb 0:1 0x82000000 walksnail-open-userapp.img
    ```
 
 5. Write both `userapp` slots (absolute offsets) and the patched kernel:
 
    ```text
    qspi update 0x82000000 0x1060000 0xD00000
-   fatload usb 0:1 0x82000000 opensnail-userapp.img
+   fatload usb 0:1 0x82000000 walksnail-open-userapp.img
    qspi update 0x82000000 0x1D60000 0xD00000
    fatload usb 0:1 0x82000000 kernel.img
    qspi update 0x82000000 0x840000 0x7B3780
@@ -130,9 +130,9 @@ bootm 0x82000000 - 0x84000000
 The kernel must carry its own initramfs (or otherwise find a root filesystem).
 This is the "boot momentarily from USB" path. It disappears on reset.
 
-## Recovering from a bad OpenSnail flash
+## Recovering from a bad Walksnail-Open flash
 
-The OpenSnail `userapp` and kernel writes leave ROM/SPL/U-Boot intact, and the
+The Walksnail-Open `userapp` and kernel writes leave ROM/SPL/U-Boot intact, and the
 patched `uboot0` still boots. Recovery:
 
 - Re-enter the patched U-Boot (tap Enter at power-on, **`welcome2anddy`**) and

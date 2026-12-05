@@ -1,5 +1,5 @@
 #!/bin/sh
-# Stage the OpenSnail flash images on a mounted FAT SD card.
+# Stage the Walksnail-Open flash images on a mounted FAT SD card.
 # This script copies files only; it never writes a raw block device.
 set -eu
 
@@ -14,7 +14,7 @@ if [ ! -d "$DEST" ]; then
     exit 1
 fi
 
-INSTALL="$ROOT/work/userapp0_opensnail_full.img"
+INSTALL="$ROOT/work/userapp0_walksnail-open_full.img"
 RECOVERY="$ROOT/work/userapp0_stock_padded.img"
 UBOOT="$ROOT/work/uboot0_v1_welcome2anddy.img"
 KERNEL="$ROOT/work/gnd39/kernel_artosyn.img"
@@ -29,21 +29,21 @@ done
 cd "$ROOT"
 sha256sum -c flash/SHA256SUMS
 
-cp "$INSTALL"  "$DEST/opensnail-userapp.img"
+cp "$INSTALL"  "$DEST/walksnail-open-userapp.img"
 cp "$RECOVERY" "$DEST/stock-userapp-recovery.img"
 cp "$UBOOT"    "$DEST/uboot0.img"
 cp "$KERNEL"   "$DEST/kernel.img"
 cp "$WRITER"   "$DEST/write-mtd.sh"
-cp "$ROOT/flash/README.md" "$DEST/OPENSNAIL-README.md"
-cp "$ROOT/flash/sd-commands.txt" "$DEST/OPENSNAIL-COMMANDS.txt"
+cp "$ROOT/flash/README.md" "$DEST/WALKSNAIL-OPEN-README.md"
+cp "$ROOT/flash/sd-commands.txt" "$DEST/WALKSNAIL-OPEN-COMMANDS.txt"
 
 (
     cd "$DEST"
-    sha256sum opensnail-userapp.img stock-userapp-recovery.img \
-        uboot0.img kernel.img write-mtd.sh > OPENSNAIL-SHA256SUMS
-    sha256sum -c OPENSNAIL-SHA256SUMS
+    sha256sum walksnail-open-userapp.img stock-userapp-recovery.img \
+        uboot0.img kernel.img write-mtd.sh > WALKSNAIL-OPEN-SHA256SUMS
+    sha256sum -c WALKSNAIL-OPEN-SHA256SUMS
     sync
 )
 
-echo "Staged OpenSnail files in $DEST"
-echo "Read OPENSNAIL-README.md, and do the alpha + 39.44.18 stages first."
+echo "Staged Walksnail-Open files in $DEST"
+echo "Read WALKSNAIL-OPEN-README.md, and do the alpha + 39.44.18 stages first."

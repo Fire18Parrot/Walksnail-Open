@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install the OpenSnail plugin layer + modmenu on the goggles.
+# Install the Walksnail-Open plugin layer + modmenu on the goggles.
 # Run from a root shell on the device:
 #
 #   sh /record/install-modmenu.sh [/record/plugins.tar.gz]

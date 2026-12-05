@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540" font-family="Inter, Segoe UI, Roboto, sans-serif">
   <rect width="960" height="540" fill="#f7f9fc"/>
-  <text x="32" y="42" font-size="24" font-weight="700" fill="#10243e">OpenSnail — Goggles V1 architecture</text>
+  <text x="32" y="42" font-size="24" font-weight="700" fill="#10243e">Walksnail-Open — Goggles V1 architecture</text>
 
   <!-- Host -->
   <rect x="30" y="95" width="220" height="130" rx="12" fill="#ffffff" stroke="#9fb3c8" stroke-width="1.5"/>

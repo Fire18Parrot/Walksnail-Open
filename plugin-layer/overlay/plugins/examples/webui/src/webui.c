@@ -150,7 +150,7 @@ static void header(FILE *f, const char *title)
           "a{color:#8fd0ff}button{background:#1f4f74;color:#fff;border:0;padding:5px 9px;border-radius:4px;cursor:pointer}"
           "pre{background:#101c28;padding:12px;overflow:auto;border:1px solid #23364a;max-height:60vh}"
           ".muted{color:#8296aa}.ok{color:#7bd88f}.bad{color:#ff8a8a}</style></head><body>"
-          "<header>OpenSnail mod menu</header><main><nav>"
+          "<header>Walksnail-Open mod menu</header><main><nav>"
           "<a href='/'>Home</a><a href='/files?path=/record'>/record</a>"
           "<a href='/files?path=/local'>/local</a></nav><h2>", f);
     esc(f, title);

@@ -511,7 +511,7 @@ static void draw_frame(struct canvas *c)
 {
     fill_rect(c, 0, 0, c->w, c->h, 0x0b1018);
     fill_rect(c, 0, 0, c->w, 64, 0x182838);
-    draw_text(c, 20, 12, "OpenSnail MOD", 4, 0x7fe0ff);
+    draw_text(c, 20, 12, "Walksnail-Open MOD", 4, 0x7fe0ff);
     draw_text(c, c->w - 260, 20, page_title(app.page), 3, 0x9fb0c0);
 
     if (app.page == PAGE_MSG) {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Config-driven QEMU harness for OpenSnail firmware testing.
+# Config-driven QEMU harness for Walksnail-Open firmware testing.
 #
 #   tools/qemu/firmware-test.sh doctor            check config/artifacts
 #   tools/qemu/firmware-test.sh setup             (re)build the user-mode root

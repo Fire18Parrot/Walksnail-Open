@@ -1,6 +1,6 @@
 # Mod menu install kit (SD card)
 
-The goggles' stock 39.44.18 `userapp` does not contain the OpenSnail plugin
+The goggles' stock 39.44.18 `userapp` does not contain the Walksnail-Open plugin
 layer, so this kit installs it together with the mod menu.
 
 > **Prerequisite:** you need a root shell. A stock 39.44.18 unit has an unknown

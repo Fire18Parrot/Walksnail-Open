@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="470" viewBox="0 0 1000 470" font-family="Inter, Segoe UI, Roboto, sans-serif">
   <rect width="1000" height="470" fill="#f7f9fc"/>
-  <text x="32" y="42" font-size="24" font-weight="700" fill="#10243e">OpenSnail flash chain — Goggles V1</text>
+  <text x="32" y="42" font-size="24" font-weight="700" fill="#10243e">Walksnail-Open flash chain — Goggles V1</text>
   <text x="32" y="66" font-size="13" fill="#60758a">Each stage is required. The alpha flash is the write channel; without it there is no known root or U-Boot console.</text>
 
   <defs>
@@ -51,7 +51,7 @@
 
   <!-- Result -->
   <rect x="263" y="285" width="474" height="115" rx="10" fill="#eef8ef" stroke="#7fb98a" stroke-width="1.4"/>
-  <text x="281" y="312" font-size="16" font-weight="700" fill="#1c4a26">OpenSnail on 39.44.18 + artosyn root</text>
+  <text x="281" y="312" font-size="16" font-weight="700" fill="#1c4a26">Walksnail-Open on 39.44.18 + artosyn root</text>
   <text x="281" y="338" font-size="13" fill="#2c5134">modmenu + webui start from the modified userapp at boot</text>
   <text x="281" y="360" font-size="13" fill="#2c5134">web UI: http://192.168.3.100:8080/ · on-screen: hold BACK</text>
   <text x="281" y="382" font-size="12" fill="#4d6b54">No OTA signature is bypassed; only raw partitions are written, from a root shell or U-Boot.</text>

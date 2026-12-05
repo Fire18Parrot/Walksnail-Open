@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Minimal ARM/Thumb disassembler for the OpenSnail firmware work.
+"""Minimal ARM/Thumb disassembler for the Walksnail-Open firmware work.
 
 Usage:
   armdis.py <file> <va> <size> [--thumb] [--base VA] [--raw-offset OFF]

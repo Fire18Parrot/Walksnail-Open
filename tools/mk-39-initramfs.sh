@@ -4,10 +4,10 @@
 # No flash is touched; the stock kernel's built-in rootfs provides /lib, /etc.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-OUT=$ROOT/work/opensnail-39
+OUT=$ROOT/work/walksnail-open-39
 USBBOOT=$ROOT/work/usb-boot39
-CPIO=$USBBOOT/opensnail39.cpio
-IMG=$USBBOOT/opensnail39-initrd.img
+CPIO=$USBBOOT/walksnail-open39.cpio
+IMG=$USBBOOT/walksnail-open39-initrd.img
 
 [ -d "$ROOT/work/fs/userapp" ] || { echo "missing work/fs/userapp" >&2; exit 1; }
 [ -f "$ROOT/work/gnd39/a7_rtos.img" ] || { echo "missing work/gnd39/a7_rtos.img" >&2; exit 1; }
@@ -44,8 +44,8 @@ s=s.replace('boot_assist /local/a7_rtos.img',
 open(p,'w').write(s)
 PY3
 
-# disable the firmware auto-update / upgrade-fail beeper (OpenSnail requirement)
-sed -i 's#^/local/shell/upgrade_state_check.sh &.*#\# [opensnail] upgrade_state_check disabled#' "$OUT/local/shell/run.sh"
+# disable the firmware auto-update / upgrade-fail beeper (Walksnail-Open requirement)
+sed -i 's#^/local/shell/upgrade_state_check.sh &.*#\# [walksnail-open] upgrade_state_check disabled#' "$OUT/local/shell/run.sh"
 if [ -f "$OUT/local/shell/start_fb.sh" ]; then
   sed -i 's#^[[:space:]]*/tmp/ar_fpv_upgrade#\# &#' "$OUT/local/shell/start_fb.sh"
 fi
@@ -54,7 +54,7 @@ fi
 cp "$ROOT/work/sky_extracted/initramfs/bin/busybox" "$OUT/bin/busybox"
 chmod 755 "$OUT/bin/busybox"
 
-cat > "$OUT/opensnail-init" <<'EOF'
+cat > "$OUT/walksnail-open-init" <<'EOF'
 #!/bin/busybox sh
 /bin/busybox --install -s /bin 2>/dev/null
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin:/local/usr/bin:/local/plugins:.
@@ -68,37 +68,37 @@ export DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/dbus-artosyn
 
 echo
 echo "==========================================================="
-echo "  OpenSnail 39 test  --  39 userapp from SD card"
+echo "  Walksnail-Open 39 test  --  39 userapp from SD card"
 echo "  kernel: $(uname -a 2>/dev/null)"
 echo "==========================================================="
 echo
 mkdir -p /mnt/sd
-mount -t vfat /dev/mmcblk0p1 /mnt/sd 2>/dev/null && echo "[opensnail] SD mounted at /mnt/sd"
+mount -t vfat /dev/mmcblk0p1 /mnt/sd 2>/dev/null && echo "[walksnail-open] SD mounted at /mnt/sd"
 
 # load the modules the vendor rcS would (rpc_fs creates /dev/ar_lancher, etc.)
 # NOTE: do NOT load optee.ko/tee.ko here -- optee_smccc_smc faults (MON mode)
 # when booted under the alpha SPL/OP-TEE with the 39 kernel.
 for m in arc4 gf128mul ghash-generic seqiv ccm ctr gcm arotp ar_pvs rpc_fs rtc-da9063; do
-  [ -f /mod/$m.ko ] && insmod /mod/$m.ko 2>/dev/null && echo "[opensnail] insmod $m"
+  [ -f /mod/$m.ko ] && insmod /mod/$m.ko 2>/dev/null && echo "[walksnail-open] insmod $m"
 done
-echo "[opensnail] modules ready"
+echo "[walksnail-open] modules ready"
 
 if [ -x /local/shell/run.sh ]; then
-    echo "[opensnail] running /local/shell/run.sh (39 userapp boot)"
+    echo "[walksnail-open] running /local/shell/run.sh (39 userapp boot)"
     sh /local/shell/run.sh
-    echo "[opensnail] run.sh returned"
+    echo "[walksnail-open] run.sh returned"
 else
-    echo "[opensnail] /local/shell/run.sh missing!"
+    echo "[walksnail-open] /local/shell/run.sh missing!"
 fi
-echo "[opensnail] dropping to root shell"
+echo "[walksnail-open] dropping to root shell"
 exec /bin/sh
 EOF
-chmod 755 "$OUT/opensnail-init"
+chmod 755 "$OUT/walksnail-open-init"
 
 cd "$OUT"
 find . -print0 | cpio --null -o -H newc --owner root:root 2>/dev/null > "$CPIO"
 "$ROOT/work/venv/bin/python" "$ROOT/tools/mkuimage.py" "$CPIO" "$IMG" \
     --type 3 --comp 0 --os 5 --arch 2 \
-    --load 0x85000000 --entry 0x85000000 --name OpenSnail39-initrd >/dev/null
+    --load 0x85000000 --entry 0x85000000 --name Walksnail-Open39-initrd >/dev/null
 echo "built $IMG ($(stat -c%s "$IMG") bytes; cpio $(stat -c%s "$CPIO") bytes)"
 du -sh "$OUT/local" "$OUT/gui" "$OUT/mod"

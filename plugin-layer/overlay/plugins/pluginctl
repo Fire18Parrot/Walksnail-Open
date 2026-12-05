@@ -1,5 +1,5 @@
 #!/bin/sh
-# OpenSnail plugin control CLI.
+# Walksnail-Open plugin control CLI.
 # Installed at /local/plugins/pluginctl on the goggles.
 
 SELF=$(readlink -f "$0" 2>/dev/null || echo "$0")
@@ -8,7 +8,7 @@ SELF_DIR=$(cd "$(dirname "$SELF")" && pwd)
 
 usage() {
     cat <<'EOF'
-OpenSnail plugin control
+Walksnail-Open plugin control
 
 Usage: pluginctl <command> [args]
 

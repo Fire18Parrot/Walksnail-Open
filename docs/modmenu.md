@@ -59,7 +59,7 @@ pluginctl start modmenu
 ```
 
 For a stock `userapp` (no `/local/plugins`), use the SD kit in
-[`flash/modmenu-sd/`](https://github.com/Fire18Parrot/OpenSnail/tree/main/flash/modmenu-sd):
+[`flash/modmenu-sd/`](https://github.com/Fire18Parrot/Walksnail-Open/tree/main/flash/modmenu-sd):
 copy `plugins.tar.gz` and `install-modmenu.sh` to the SD root, then run:
 
 ```sh
@@ -70,4 +70,4 @@ The script installs the layer, adds the boot hook to `/local/shell/run.sh`, and
 starts the supervisor. The binary is static ARM (musl), so no toolchain is
 needed on the goggles. Sources, key protocol and build notes are in the plugin
 README and
-[`analysis/key-input.md`](https://github.com/Fire18Parrot/OpenSnail/blob/main/analysis/key-input.md).
+[`analysis/key-input.md`](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/analysis/key-input.md).

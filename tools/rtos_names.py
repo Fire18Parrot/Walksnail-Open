@@ -11,7 +11,7 @@ import sys
 import capstone
 
 BASE = 0x8a000000
-BIN = '/home/cynyx/OpenSnail/work/a7_rtos.bin'
+BIN = '/home/cynyx/Walksnail-Open/work/a7_rtos.bin'
 d = open(BIN, 'rb').read()
 md = capstone.Cs(capstone.CS_ARCH_ARM, capstone.CS_MODE_ARM)
 md.skipdata = True

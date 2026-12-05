@@ -1,9 +1,9 @@
 #!/bin/sh
-# Build the OpenSnail 39.44.18 userapp JFFS2 image from an official OTA.
+# Build the Walksnail-Open 39.44.18 userapp JFFS2 image from an official OTA.
 #
 #   tools/build-userapp-image.sh Avatar_Gnd_39.44.18.img [out.img]
 #
-# Default output: work/userapp0_opensnail_full.img
+# Default output: work/userapp0_walksnail-open_full.img
 #
 # Requires:
 #   - python3 and tools/otra_extract.py
@@ -17,7 +17,7 @@
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OTA=${1:-}
-OUT=${2:-$ROOT/work/userapp0_opensnail_full.img}
+OUT=${2:-$ROOT/work/userapp0_walksnail-open_full.img}
 JEFFERSON=${JEFFERSON:-$ROOT/work/venv/bin/jefferson}
 MKFS=${MKFS_JFFS2:-$ROOT/work/tools/mtd/usr/bin/mkfs.jffs2}
 BUILD=${BUILD_DIR:-$ROOT/work/build-userapp}
@@ -61,7 +61,7 @@ if old_path in s and "/local/plugins:" not in s:
 if "pluginctl boot" in s:
     print("hook already present")
 else:
-    hook = ('# OpenSnail plugin layer: base firmware stays stock, features are sideloaded.\n'
+    hook = ('# Walksnail-Open plugin layer: base firmware stays stock, features are sideloaded.\n'
             '# The supervisor is detached, so it survives this script\'s exit.\n'
             'if [ -x /local/plugins/pluginctl ]; then\n'
             '    /local/plugins/pluginctl boot "$BOARD_VER" "$HW_VER"\n'

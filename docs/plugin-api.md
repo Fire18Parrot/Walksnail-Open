@@ -3,7 +3,7 @@ layout: page
 title: Plugin API
 ---
 
-# OpenSnail plugin layer — API and operations
+# Walksnail-Open plugin layer — API and operations
 
 Target: Walksnail Avatar HD Goggles V1 (Artosyn AR9201), stock 39.44.18
 userland. The layer is plain POSIX shell (BusyBox ash) and lives entirely on
@@ -170,7 +170,7 @@ when it exceeds 1 MiB.
 ## 6. Lifecycle and states
 
 1. `pluginctl boot <board> <hw>` is called near the end of `run.sh` (the only
-   OpenSnail addition to the stock startup script).
+   Walksnail-Open addition to the stock startup script).
 2. It records `run/plugins/board.env`, scans `/record/plugins` for archives,
    and starts `supervisor.sh` detached (singleton via `flock`).
 3. Every 5 s the supervisor reconciles `depends`/`order`/`wait_for`, restarts

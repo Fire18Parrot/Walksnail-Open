@@ -1,12 +1,12 @@
 #!/bin/bash
 # Build a custom initramfs (cpio.gz) that boots the stock AR9201 kernel with
-# OUR userland: a static busybox, the OpenSnail plugin layer, and a root shell.
+# OUR userland: a static busybox, the Walksnail-Open plugin layer, and a root shell.
 #
 # Booted via U-Boot from the SD card (no flash writes):
 #   setenv bootargs console=ttyS0,115200,earlyprintk loglevel=1,quiet ddr_type=4 \
 #     ddr_freq=2133 ddr_width=32 mem=0x20000000@0x80000000 mtdparts=...
 #   fatload mmc 0:1 0x83000000 kernel.img
-#   fatload mmc 0:1 0x85000000 opensnail-initrd.gz
+#   fatload mmc 0:1 0x85000000 walksnail-open-initrd.gz
 #   fatload mmc 0:1 0x83800000 dtb.img
 #   bootm 0x83000000 0x85000000 0x83800000
 #
@@ -15,9 +15,9 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 SKY=$ROOT/work/sky_extracted/initramfs
-OUT=$ROOT/work/opensnail-initramfs
+OUT=$ROOT/work/walksnail-open-initramfs
 USBBOOT=$ROOT/work/usb-boot
-IMG=$USBBOOT/opensnail-initrd.gz
+IMG=$USBBOOT/walksnail-open-initrd.gz
 
 [ -f "$SKY/bin/busybox" ] || { echo "missing $SKY/bin/busybox" >&2; exit 1; }
 
@@ -28,7 +28,7 @@ mkdir -p "$OUT"/bin "$OUT"/sbin "$OUT"/dev "$OUT"/proc "$OUT"/sys \
 cp "$SKY/bin/busybox" "$OUT/bin/busybox"
 chmod 755 "$OUT/bin/busybox"
 
-# OpenSnail plugin layer
+# Walksnail-Open plugin layer
 if [ -d "$ROOT/plugin-layer/overlay/plugins" ]; then
     cp -a "$ROOT/plugin-layer/overlay/plugins/." "$OUT/plugins/"
     chmod 755 "$OUT"/plugins/pluginctl "$OUT"/plugins/supervisor.sh 2>/dev/null || true
@@ -45,27 +45,27 @@ mount -t tmpfs    none /tmp  2>/dev/null
 
 echo
 echo "==========================================================="
-echo "  OpenSnail custom initramfs  --  booted from SD card"
+echo "  Walksnail-Open custom initramfs  --  booted from SD card"
 echo "  kernel: $(uname -a 2>/dev/null)"
 echo "==========================================================="
 echo
 
 mkdir -p /mnt/sd
-mount -t vfat /dev/mmcblk0p1 /mnt/sd 2>/dev/null && echo "[opensnail] SD mounted at /mnt/sd"
+mount -t vfat /dev/mmcblk0p1 /mnt/sd 2>/dev/null && echo "[walksnail-open] SD mounted at /mnt/sd"
 
 if [ -x /plugins/pluginctl ]; then
-    echo "[opensnail] starting plugin layer (/plugins)"
-    sh /plugins/supervisor.sh >/tmp/opensnail-plugins.log 2>&1 &
-    echo "[opensnail] plugin log: /tmp/opensnail-plugins.log"
+    echo "[walksnail-open] starting plugin layer (/plugins)"
+    sh /plugins/supervisor.sh >/tmp/walksnail-open-plugins.log 2>&1 &
+    echo "[walksnail-open] plugin log: /tmp/walksnail-open-plugins.log"
 fi
 
-echo "[opensnail] dropping to root shell"
+echo "[walksnail-open] dropping to root shell"
 exec /bin/sh
 EOF
 chmod 755 "$OUT/init"
-# A uniquely-named copy, selected at boot with `rdinit=/opensnail-init`, so we
+# A uniquely-named copy, selected at boot with `rdinit=/walksnail-open-init`, so we
 # run even if the built-in initramfs supplies its own /init (which it does).
-cp "$OUT/init" "$OUT/opensnail-init"
+cp "$OUT/init" "$OUT/walksnail-open-init"
 
 cd "$OUT"
 find . -print0 | cpio --null -o -H newc --owner root:root 2>/dev/null | gzip -9 > "$IMG"

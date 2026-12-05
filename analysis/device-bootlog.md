@@ -54,7 +54,7 @@ Absolute offsets (cumulative, from 0):
 | uiapp | 0x2a60000 | 0xf00000 |
 | a7_rtos | 0x3960000 | 0x600000 |
 
-This matches the OpenSnail flash plan (`userapp0` `0x1060000`, `userapp1`
+This matches the Walksnail-Open flash plan (`userapp0` `0x1060000`, `userapp1`
 `0x1D60000`, `env0` `0x6a0000`, `uboot0` `0x740000`).
 
 ## Runtime observations

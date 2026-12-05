@@ -1,4 +1,4 @@
-# OpenSnail
+# Walksnail-Open
 
 Reverse engineering and open firmware work for the **Walksnail Avatar HD
 Goggles V1** (Fat Shark Dominator HD), which uses the Artosyn AR9201 SoC.
@@ -32,12 +32,12 @@ FPV reception is one possible feature, not the only one.
 ## Install (quick start)
 
 The step-by-step guide is [`docs/install.md`](docs/install.md). Prebuilt images
-are in the [release](https://github.com/Fire18Parrot/OpenSnail/releases/tag/images-39.44.18);
+are in the [release](https://github.com/Fire18Parrot/Walksnail-Open/releases/tag/images-39.44.18);
 the reproducible build is in [`docs/prebuilt.md`](docs/prebuilt.md).
 
 **On a stock unit you must root it first.** The chain is: signed alpha 20.22.4
 (renamed to a higher filename version) → official 39.44.18 OTA → patched U-Boot
-→ OpenSnail `userapp` + kernel. The alpha flash is the only way to get the known
+→ Walksnail-Open `userapp` + kernel. The alpha flash is the only way to get the known
 root (`artosyn`) and U-Boot (`welcome2anddy`) credentials. See the guide for the
 full sequence and offsets.
 
@@ -88,7 +88,7 @@ plugin layer and the flash/SD-boot procedures. Official vendor OTAs and
 extracted vendor trees are **not committed**; they stay in the local `work/` and
 `extracted/` directories. The analysis documents name the exact files, offsets
 and symbols so results can be reproduced from a legally obtained firmware
-image. The OpenSnail-built images are published as **GitHub Release assets**
+image. The Walksnail-Open-built images are published as **GitHub Release assets**
 (`images-39.44.18`), not in the git tree; `tools/build-userapp-image.sh` and
 [`docs/prebuilt.md`](docs/prebuilt.md) reproduce them from an official OTA.
 
@@ -99,7 +99,7 @@ reproducible build starts from the official OTA:
 
 ```sh
 # needs jefferson + mkfs.jffs2 (see docs/prebuilt.md)
-tools/build-userapp-image.sh Avatar_Gnd_39.44.18.img work/userapp0_opensnail_full.img
+tools/build-userapp-image.sh Avatar_Gnd_39.44.18.img work/userapp0_walksnail-open_full.img
 ```
 
 That extracts the stock tree, overlays `plugin-layer/overlay/plugins`, inserts
@@ -107,7 +107,7 @@ the `pluginctl boot` hook into `shell/run.sh`, and pads to `0xD00000`. The
 patched kernel and U-Boot are built with `tools/patch-kernel-root.py` and
 `tools/patch_uboot_password.py`; full commands and hashes are in
 [`docs/prebuilt.md`](docs/prebuilt.md). Prebuilt assets are in the
-[release](https://github.com/Fire18Parrot/OpenSnail/releases/tag/images-39.44.18).
+[release](https://github.com/Fire18Parrot/Walksnail-Open/releases/tag/images-39.44.18).
 
 ## Safety
 

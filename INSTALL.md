@@ -1,11 +1,11 @@
-# Install OpenSnail (Goggles V1)
+# Install Walksnail-Open (Goggles V1)
 
 Full step-by-step guide with images:
 **[docs/install.md](docs/install.md)** — website:
-<https://fire18parrot.github.io/OpenSnail/install.html>
+<https://fire18parrot.github.io/Walksnail-Open/install.html>
 
 Prebuilt images:
-<https://github.com/Fire18Parrot/OpenSnail/releases/tag/images-39.44.18>
+<https://github.com/Fire18Parrot/Walksnail-Open/releases/tag/images-39.44.18>
 (build them yourself: [docs/prebuilt.md](docs/prebuilt.md)).
 
 ![Flash chain](docs/images/flash-chain.svg)
@@ -75,9 +75,9 @@ Power-cycle, then enter U-Boot with **`welcome2anddy`**.
 
 ## 5. Write the userapp and kernel from U-Boot
 
-Copy the release's `opensnail-userapp-39.44.18.img` (as `opensnail-userapp.img`)
+Copy the release's `walksnail-open-userapp-39.44.18.img` (as `walksnail-open-userapp.img`)
 and `kernel-gnd2426-artosyn.img` (as `kernel.img`) to the SD card root. Local
-builds are `work/userapp0_opensnail_full.img` and `work/gnd39/kernel_artosyn.img`.
+builds are `work/userapp0_walksnail-open_full.img` and `work/gnd39/kernel_artosyn.img`.
 
 ```text
 qspi probe 50000000 slow 4b
@@ -85,9 +85,9 @@ mmc list
 mmc dev 0
 mmc part
 fatls mmc 0:1
-fatload mmc 0:1 0x82000000 opensnail-userapp.img
+fatload mmc 0:1 0x82000000 walksnail-open-userapp.img
 qspi update 0x82000000 0x1060000 0xD00000
-fatload mmc 0:1 0x82000000 opensnail-userapp.img
+fatload mmc 0:1 0x82000000 walksnail-open-userapp.img
 qspi update 0x82000000 0x1D60000 0xD00000
 fatload mmc 0:1 0x82000000 kernel.img
 qspi update 0x82000000 0x840000 0x7B3780

@@ -1,5 +1,5 @@
 #!/bin/sh
-# OpenSnail plugin layer - common library.
+# Walksnail-Open plugin layer - common library.
 # Target: BusyBox ash / POSIX sh on the Avatar HD Goggles V1 (AR9201, glibc 2.21).
 # No bashisms, no jq, no python.
 

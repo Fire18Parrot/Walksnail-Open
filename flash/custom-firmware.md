@@ -19,9 +19,9 @@ directly.
 | File | Contents |
 |---|---|
 | `work/uboot0_v1_welcome2anddy.img` | V1 `39.44.18` U-Boot with the MD5 digest replaced by `MD5("welcome2anddy")`; non-secure byte-sum header fixed |
-| `work/userapp0_opensnail_full.img` | V1 39.44.18 `userapp` JFFS2 + plugin layer, padded to `0xD00000` |
+| `work/userapp0_walksnail-open_full.img` | V1 39.44.18 `userapp` JFFS2 + plugin layer, padded to `0xD00000` |
 | `work/gnd39/kernel_artosyn.img` | patched V1 `gnd2426` kernel, root hash = `artosyn` |
-| `work/alpha_opensnail.img` | alpha `userapp` JFFS2 + plugin layer, padded to `0x1d20000` (alpha-base alternative) |
+| `work/alpha_walksnail-open.img` | alpha `userapp` JFFS2 + plugin layer, padded to `0x1d20000` (alpha-base alternative) |
 | `tools/patch_uboot_password.py` | patch an MD5 or plaintext U-Boot password, fix checksum |
 
 Checksums: `flash/SHA256SUMS`; SD bundle `work/flash-sd/`.
@@ -29,7 +29,7 @@ Checksums: `flash/SHA256SUMS`; SD bundle `work/flash-sd/`.
 ## Confirmed sequence (39.44.18 userland)
 
 This is the path that is known to work on hardware and matches the shipped
-OpenSnail images. Passwords are lowercase exactly.
+Walksnail-Open images. Passwords are lowercase exactly.
 
 1. **Flash the signed alpha 20.22.4 first.** Rename the official
    `Avatar_Gnd_20.22.4.img` to a higher filename version (e.g.
@@ -56,6 +56,6 @@ and DTB; the patched `gnd2426` kernel supplies the V1 ground kernel with the
 known root hash.
 
 Alternative alpha-base install: after step 1, write
-`work/alpha_opensnail.img` at `0x1050000` (length `0x1d20000`) and keep the
+`work/alpha_walksnail-open.img` at `0x1050000` (length `0x1d20000`) and keep the
 alpha layout. This is simpler but only gives the plugin layer, not the 39
 userland.

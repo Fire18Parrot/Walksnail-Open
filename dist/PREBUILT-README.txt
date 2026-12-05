@@ -1,18 +1,18 @@
-OpenSnail prebuilt images — Goggles V1, 39.44.18 userland + artosyn root
+Walksnail-Open prebuilt images — Goggles V1, 39.44.18 userland + artosyn root
 ==========================================================================
 
-These are the images produced by the OpenSnail project for the Walksnail
+These are the images produced by the Walksnail-Open project for the Walksnail
 Avatar HD Goggles V1 (Fat Shark Dominator HD, Artosyn AR9201).
 
 Install guide:
-  https://fire18parrot.github.io/OpenSnail/install.html
+  https://fire18parrot.github.io/Walksnail-Open/install.html
 
 Build them yourself:
-  https://fire18parrot.github.io/OpenSnail/prebuilt.html
+  https://fire18parrot.github.io/Walksnail-Open/prebuilt.html
 
 Files
 -----
-opensnail-userapp-39.44.18.img   modified userapp (JFFS2, 13 MiB, both slots)
+walksnail-open-userapp-39.44.18.img   modified userapp (JFFS2, 13 MiB, both slots)
 kernel-gnd2426-artosyn.img       patched V1 gnd2426 kernel (root = artosyn)
 uboot0-v1-welcome2anddy.img      patched V1 U-Boot (console = welcome2anddy)
 stock-userapp-recovery.img       stock 39.44.18 userapp, padded for recovery

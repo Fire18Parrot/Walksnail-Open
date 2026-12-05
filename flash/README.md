@@ -1,4 +1,4 @@
-# OpenSnail one-time image flash guide (`userapp` + kernel + U-Boot)
+# Walksnail-Open one-time image flash guide (`userapp` + kernel + U-Boot)
 
 Target: **Walksnail Avatar HD Goggles V1 / Fat Shark Dominator HD**, firmware
 `Avatar_Gnd_39.44.18.img` only.
@@ -37,13 +37,13 @@ procedure and the USB-only temporary boot.
 
 ## What is installed
 
-`work/userapp0_opensnail_full.img` is a 13 MiB, `0xff`-padded JFFS2 image made
-from the stock V1 `userapp0` tree plus the OpenSnail plugin layer. It preserves
+`work/userapp0_walksnail-open_full.img` is a 13 MiB, `0xff`-padded JFFS2 image made
+from the stock V1 `userapp0` tree plus the Walksnail-Open plugin layer. It preserves
 the stock startup path and adds `/local/plugins/pluginctl` near the end of
 `/local/shell/run.sh`.
 
 - Size: `13631488` bytes = `0xD00000`
-- SHA-256: `5dece79664f4c480556916d849d5acd76441aa48f7760fb3fa816c9906873e23`
+- SHA-256: `3679668a2dc0b3224bc45ce2e1959ba4af24885293fe97e5915d03a8e179cf0d`
 
 Rebuild it from `work/fs/userapp` (stock 39.44.18 tree + plugin layer) with:
 
@@ -87,7 +87,7 @@ The initramfs `rcS` selects the live userapp slot from U-Boot's `part_info`
 bootarg. On a V1 `part_info=27479` (0x6B57), bit 11 is set, so **`userapp0` is
 live and is mounted at `/local`**; `userapp1` is not used. That is why
 `userapp0` must be written from U-Boot, never from the running Linux system.
-Write the same image to both slots so either boot choice starts OpenSnail.
+Write the same image to both slots so either boot choice starts Walksnail-Open.
 This operation does **not** modify the GPT, DTB, OP-TEE, or RTOS partitions.
 
 | Slot | Absolute QSPI offset | Length |
@@ -171,16 +171,16 @@ replace `0:1` below with the values shown by `mmc list` / `mmc part`.
 If `qspi probe 50000000 slow 4b` fails, try `qspi probe 100000000 slow 4b`; the
 39.44.18 U-Boot's default `bootcmd` uses 100 MHz.
 
-## Flash OpenSnail
+## Flash Walksnail-Open
 
 Run these commands one at a time and inspect every result:
 
 ```text
 qspi probe 50000000 slow 4b
 mmc dev 0
-fatload mmc 0:1 0x82000000 opensnail-userapp.img
+fatload mmc 0:1 0x82000000 walksnail-open-userapp.img
 qspi update 0x82000000 0x1060000 0xD00000
-fatload mmc 0:1 0x82000000 opensnail-userapp.img
+fatload mmc 0:1 0x82000000 walksnail-open-userapp.img
 qspi update 0x82000000 0x1D60000 0xD00000
 fatload mmc 0:1 0x82000000 kernel.img
 qspi update 0x82000000 0x840000 0x7B3780
@@ -257,7 +257,7 @@ No stock OTA RSA private key is needed for this direct U-Boot partition write.
 ## Why not repack the full OTA?
 
 The normal `artosyn_upgrade` / `libar_flash.so` path checks the OTA SHA-256/RSA
-signature. OpenSnail does not have Walksnail's private signing key, so a repacked
+signature. Walksnail-Open does not have Walksnail's private signing key, so a repacked
 full OTA is not expected to pass the stock updater. The raw routes write the
 `userapp` partitions and the kernel, and the patched `uboot0` is written from
 Linux; the signed alpha and 39.44.18 OTAs are still the only OTA files used.

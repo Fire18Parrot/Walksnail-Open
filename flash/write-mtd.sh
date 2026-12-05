@@ -4,8 +4,8 @@
 #   sh write-mtd.sh <partition-name> <image> [mtd-number]
 #
 # Examples:
-#   sh write-mtd.sh userapp0 opensnail-userapp.img
-#   sh write-mtd.sh userapp1 opensnail-userapp.img
+#   sh write-mtd.sh userapp0 walksnail-open-userapp.img
+#   sh write-mtd.sh userapp1 walksnail-open-userapp.img
 #   sh write-mtd.sh kernel   kernel.img
 #   sh write-mtd.sh uboot0   uboot0.img
 #
