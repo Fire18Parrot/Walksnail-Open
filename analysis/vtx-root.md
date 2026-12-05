@@ -416,3 +416,55 @@ takes a `direction=b'<'|b'>'` parameter (previously hardcoded to `<`, which
 is the one direction that's never even dispatched — this fully explains the
 earlier null result reported in §3.2/old notes). `displayport_write_string()`
 now defaults to `>`.
+
+## `dbg_handle_reg` is NOT dead code — correction, and it's a live /dev/mem R/W primitive
+
+This corrects the "no callers or function-pointer references were found"
+claim above (§3.1 / the TCP:1234 section). That search missed the real
+top-level dispatcher: a 4th, unnamed function in `ar_dbg_service` (binary
+`work/fs_sky/userapp/usr/bin/ar_dbg_service`, confirmed Thumb-2 via
+`arm-linux-musleabihf-objdump -d -M force-thumb`) that TCP:1234's connection
+handler calls into. It reads byte 3 of the 13-byte request header (the
+"type" field) and uses a **4-entry jump table** (`adr r2, <table>; ldr.w pc,
+[r2, r3, lsl #2]`, table at a fixed offset right after the `cmp r3,#3; bhi
+<invalid>` bounds check):
+
+| `type` byte | Target |
+|---:|---|
+| 0 | `dbg_handle_sys` |
+| 1 | **`dbg_handle_reg`** |
+| 2 | `dbg_handle_bb` (confirmed live: `get_sw_ver`=0x61, `get_chip_id`=0x64, `get_pn`=0x60, `ar_bb_msg_dispose`=0x38, `write_sn`=0xe0, `read_tr_num`=0xe3, `mp_sys_get_sd_status`=0x50, `mp_sys_get_uarts_test_status`=0x51, and more unexamined: 0x52, 0xe2, 0x2d, 0x25) |
+| 3 | `dbg_handle_cam_tuning` |
+
+So `dbg_handle_reg` is reachable at `type=1`, called with a plain `bl` — not
+even hidden behind a function pointer. Previously documenting this as dead
+code was a search-scope error (the dispatcher has no exported symbol, so a
+naive xref search on the function's own name/symbol found nothing).
+
+**`dbg_handle_reg`'s own first byte of its request body selects read (0) vs
+write (2)**, dispatching to two more unnamed static functions:
+
+- **Read** (`0x15600`): `open("/dev/mem", O_RDWR|O_SYNC)`, then for each
+  requested address: page-align it (`addr & ~0xfff`), `mmap(NULL, 0x1000,
+  PROT_READ|PROT_WRITE, MAP_SHARED, fd, page_addr)`, read the 32-bit word at
+  `addr & 0xfff`, `munmap`, repeat. Two sub-modes selected by the request's
+  second byte: `0` = a list of discrete `(addr, value)` pairs (each 8 bytes,
+  count derived from the request length); `1` = one base address + a u16
+  count, reading that many consecutive 32-bit words. Results are returned to
+  the client via `client_send_ack`.
+- **Write** (`0x157f0`): mirror image — same `open`/page-align/`mmap` (prot
+  still `PROT_READ|PROT_WRITE`), but stores the client-supplied 32-bit value
+  into the mapped page before `munmap`. Same two sub-modes (discrete pairs /
+  contiguous block, selected by the request's second byte).
+
+**This is confirmed by static analysis to be a genuine, unauthenticated,
+network-reachable arbitrary physical-memory read/write primitive**, gated
+only by whatever privilege `ar_dbg_service` itself runs with (opening
+`/dev/mem` for R/W requires root, so the service is already running as
+root). This is a materially stronger primitive than anything else
+documented in this file, and makes the SD-card injection / HID / button
+GPIO avenues unnecessary in principle — not yet exercised live beyond the
+static confirmation above (no read or write has been sent to the real
+device yet). Next step before anything else: a single, harmless read of a
+known-safe address to confirm this matches the disassembly on real
+hardware, before considering any write.
