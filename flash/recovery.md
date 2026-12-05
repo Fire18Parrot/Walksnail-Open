@@ -3,6 +3,11 @@
 This covers the official Walksnail serial/USB recovery procedure and the two
 OpenSnail paths that use the same hardware. Read the whole page before starting.
 
+For a normal OpenSnail install, use [`../docs/install.md`](../docs/install.md).
+The important prerequisite: a stock 39.44.18 unit has no known root password and
+no known U-Boot console token, so the signed **alpha 20.22.4** OTA must be
+flashed first. This page is for recovery and for users who already have root.
+
 ## Hardware setup (official procedure)
 
 1. Tools: 1.5 mm hex driver, USB 2.0 flash drive, Micro-USB OTG adapter, 3-pin
@@ -32,6 +37,12 @@ Use this to unbrick, or to return to stock after trying OpenSnail.
 
    U-Boot contains the filename prefix `walksnail-upgrade-sirius` at file offset
    `0x5b1d4`; the version suffix is added by the upgrade code.
+
+   To go **down** to the alpha 20.22.4 build, stage it through the normal SD
+   update path instead, with a higher filename version (e.g.
+   `Avatar_Gnd_99.99.99.img`). The filename bypasses the anti-downgrade check;
+   the payload is still the signed alpha image, so the RSA check passes. This is
+   the confirmed downgrade path used by the OpenSnail install.
 3. With the power switch **off**, plug in the battery.
 4. **Press and hold `u`** on the serial keyboard while switching power on.
 5. Release `u` once the console starts printing.
@@ -51,20 +62,25 @@ If no upgrade prompt appears, repeat the power-on while holding `u`.
 flash here. Do not rename an OpenSnail image to the official filename and expect
 it to work.
 
-## Path B — flash OpenSnail through the U-Boot prompt (unverified)
+## Path B — flash OpenSnail from the patched U-Boot prompt
 
-This uses the same UART and USB stick, but stops at the U-Boot prompt instead of
-launching the verified USB updater.
+This uses the same UART and USB/SD, but stops at the U-Boot prompt instead of
+launching the verified USB updater. It requires the **patched** `uboot0`
+(`welcome2anddy`): a stock 39.44.18 U-Boot asks for an unknown MD5 token. Follow
+[`../docs/install.md`](../docs/install.md) stages 1–3 first (alpha → 39.44.18 →
+write patched `uboot0` from Linux).
 
-1. Put the OpenSnail image on the USB stick (FAT partition, root):
+1. Put the OpenSnail images on the USB stick or SD card (FAT partition, root):
 
    ```text
    opensnail-userapp.img          (from work/flash-sd/)
+   kernel.img                     (patched gnd2426)
    stock-userapp-recovery.img     (keep this too)
    ```
 
 2. Power on and **tap Enter repeatedly** during the 1-second `bootdelay` to stop
-   autoboot. Do **not** hold `u`.
+   autoboot, then enter the U-Boot password **`welcome2anddy`**. Do **not** hold
+   `u`.
 3. At the U-Boot prompt, discover the USB device:
 
    ```text
@@ -82,12 +98,14 @@ launching the verified USB updater.
    fatload usb 0:1 0x82000000 opensnail-userapp.img
    ```
 
-5. Write both `userapp` slots (absolute offsets):
+5. Write both `userapp` slots (absolute offsets) and the patched kernel:
 
    ```text
    qspi update 0x82000000 0x1060000 0xD00000
    fatload usb 0:1 0x82000000 opensnail-userapp.img
    qspi update 0x82000000 0x1D60000 0xD00000
+   fatload usb 0:1 0x82000000 kernel.img
+   qspi update 0x82000000 0x840000 0x7B3780
    reset
    ```
 
@@ -114,14 +132,18 @@ This is the "boot momentarily from USB" path. It disappears on reset.
 
 ## Recovering from a bad OpenSnail flash
 
-The boot chain (ROM/SPL/U-Boot/kernel) is untouched by the OpenSnail write, so
-U-Boot always comes back:
+The OpenSnail `userapp` and kernel writes leave ROM/SPL/U-Boot intact, and the
+patched `uboot0` still boots. Recovery:
 
-- Re-enter U-Boot (tap Enter at power-on) and write
-  `stock-userapp-recovery.img` to **both** slots with Path B's commands.
+- Re-enter the patched U-Boot (tap Enter at power-on, **`welcome2anddy`**) and
+  write `stock-userapp-recovery.img` to **both** slots with Path B's commands.
+- Optionally re-write the stock kernel as well; the alpha kernel already gives
+  `artosyn` root.
 - Or run the official Path A with the stock `walksnail-upgrade-...img`.
 - The stock recovery image is the padded, unmodified V1 JFFS2 payload
   (SHA-256 `5fc91cf1...147c`).
+- If `uboot0` itself is bad, U-Boot will not come back. That is why the
+  `write-mtd.sh` readback check matters; keep the backup it writes to `/record`.
 
 ## Does USB boot risk the hardware?
 

@@ -25,15 +25,24 @@ stable base image that is flashed once and extended with sideloaded plugins.
 
 ## Quick start
 
-![Install flow](images/install-flow.svg)
+![OpenSnail flash chain](images/flash-chain.svg)
 
-The full guide is [Install](install.html). The short version:
+The full guide is [Install](install.html). The short version, on a stock unit:
 
-1. Copy `flash/modmenu-sd/plugins.tar.gz` and `install-modmenu.sh` to the SD
-   card root.
-2. On the goggles: `sh /record/install-modmenu.sh`
-3. Check `/local/plugins/pluginctl list`.
+1. **Alpha 20.22.4 first.** Rename the signed alpha OTA to
+   `Avatar_Gnd_99.99.99.img`, put it on the SD card, and run the normal update.
+   This gives root / `artosyn` and U-Boot / `welcome2anddy`.
+2. Apply the official **39.44.18** OTA (keeps the alpha kernel, so root stays
+   `artosyn`).
+3. Write the patched U-Boot from the Linux root shell, then write the OpenSnail
+   `userapp` and kernel from the U-Boot console.
 4. Open `http://192.168.3.100:8080/`, or hold **BACK** for the on-screen menu.
+
+If you already have a rooted 39.44.18 unit, the plugin layer alone is enough:
+
+```sh
+sh /record/install-modmenu.sh
+```
 
 ![On-screen mod menu](images/modmenu.png)
 
@@ -50,7 +59,7 @@ work can be reproduced from a legally obtained image.
 
 ## Quick links
 
-- [Install](install.html) — step-by-step plugin, web menu, on-screen menu, SD boot
+- [Install](install.html) — alpha → 39.44.18 → patched U-Boot → userapp/kernel, then the menus
 - [Research notes](research.html) — bootchain, baseband, RF, userspace, OTA
 - [Plugin API](plugin-api.html) — manifest, lifecycle, CLI, video integration
 - [Mod menu](modmenu.html) — hold BACK for an on-screen menu; plugins, files, script runner
@@ -61,6 +70,9 @@ work can be reproduced from a legally obtained image.
 
 ## Safety
 
-The verified boot chain is left intact. The plugin layer only uses the writable
-`userapp` JFFS2 partition. Flashing is documented with the stock recovery image
-available; a bad QSPI write can still leave the goggles unbootable.
+The **SD-kit plugin install** only uses the writable `userapp` JFFS2 partition
+and leaves the boot chain intact. The **full image** path also replaces the
+`userapp`, the kernel, and `uboot0` with raw partition writes; those are
+documented with the stock recovery image and a readback check. A bad QSPI write
+can still leave the goggles unbootable, and a bad `uboot0` write is the riskiest
+step.

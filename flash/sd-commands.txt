@@ -1,5 +1,13 @@
-OpenSnail V1 U-Boot commands (see OPENSNAIL-README.md first)
+OpenSnail V1 flash commands (see OPENSNAIL-README.md first)
+Read this only after the alpha 20.22.4 and official 39.44.18 stages.
 Serial: ttyS0, 115200 8N1, 3.3 V logic. Press Enter during power-on (bootdelay=1).
+U-Boot password after the patched uboot0 write: welcome2anddy
+
+STEP 3 - write the patched U-Boot from the Linux root shell (root/artosyn):
+  cd /record
+  sha256sum uboot0.img
+  sh write-mtd.sh uboot0 uboot0.img
+  # power-cycle, then enter U-Boot with welcome2anddy
 
 Discover the SD device/partition:
   mmc list
@@ -7,13 +15,15 @@ Discover the SD device/partition:
   mmc part
   fatls mmc 0:1
 
-Install OpenSnail (replace mmc 0:1 if discovery shows another device):
+STEP 4 - install OpenSnail userapp + patched kernel (replace mmc 0:1 if needed):
   qspi probe 50000000 slow 4b
   mmc dev 0
   fatload mmc 0:1 0x82000000 opensnail-userapp.img
   qspi update 0x82000000 0x1060000 0xD00000
   fatload mmc 0:1 0x82000000 opensnail-userapp.img
   qspi update 0x82000000 0x1D60000 0xD00000
+  fatload mmc 0:1 0x82000000 kernel.img
+  qspi update 0x82000000 0x840000 0x7B3780
   reset
 
 Restore stock userapp on both slots:

@@ -33,6 +33,14 @@ FPV reception is one possible feature, not the only one.
 
 The step-by-step guide is [`docs/install.md`](docs/install.md).
 
+**On a stock unit you must root it first.** The chain is: signed alpha 20.22.4
+(renamed to a higher filename version) → official 39.44.18 OTA → patched U-Boot
+→ OpenSnail `userapp` + kernel. The alpha flash is the only way to get the known
+root (`artosyn`) and U-Boot (`welcome2anddy`) credentials. See the guide for the
+full sequence and offsets.
+
+Once rooted (or after the full image is installed), the plugin-only path is:
+
 1. Copy `flash/modmenu-sd/plugins.tar.gz` and `install-modmenu.sh` to the SD
    card root.
 2. On the goggles (SSH or UART): `sh /record/install-modmenu.sh`

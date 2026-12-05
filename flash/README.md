@@ -1,16 +1,39 @@
-# OpenSnail one-time `userapp` flash guide
+# OpenSnail one-time image flash guide (`userapp` + kernel + U-Boot)
 
 Target: **Walksnail Avatar HD Goggles V1 / Fat Shark Dominator HD**, firmware
 `Avatar_Gnd_39.44.18.img` only.
 
+## Prerequisite: this guide is stage 3–4 only
+
+A stock 39.44.18 goggles has an unknown Linux root password, an unknown U-Boot
+console token, and an OTA verifier that rejects unsigned images. **You cannot
+start here.** The full chain is:
+
+1. **Signed alpha 20.22.4 first.** Rename the official `Avatar_Gnd_20.22.4.img`
+   to a higher filename version (e.g. `Avatar_Gnd_99.99.99.img`) and run the
+   goggles' normal SD update. That gives **root / `artosyn`** and the U-Boot
+   console **`welcome2anddy`**.
+2. **Official 39.44.18 OTA.** Run it from the alpha system. It rewrites the GPT
+   to the 39 layout and ships no kernel, so the alpha kernel survives and root
+   stays `artosyn`. It also replaces `uboot0` with the 39 build, so the console
+   is locked again.
+3. From the Linux root shell, write the patched U-Boot (safe: `uboot0` is not
+   mounted) with `flash/write-mtd.sh uboot0`.
+4. Power-cycle to the patched U-Boot and run the `qspi update` commands below
+   for the userapp and the patched kernel.
+
+`userapp0` is the live slot (`part_info` bit 11, mounted at `/local`); write it
+from U-Boot, never from the running Linux system. The full step-by-step guide
+is [`../docs/install.md`](../docs/install.md).
+
 See [`recovery.md`](recovery.md) for the official UART+USB `u`-key recovery
-procedure, the unverified U-Boot-prompt install, and USB-only temporary boot.
+procedure and the USB-only temporary boot.
 
 > **Status and risk:** the images and JFFS2 round trips have been checked on the
-> host, but this exact U-Boot sequence has **not yet been run on physical
-> goggles**. A bad QSPI write can leave the goggles unbootable. Keep the stock
-> recovery image and UART adapter available. Do not use these offsets on Goggles
-> X, Lite, Mini, SE, Sky, or another firmware release.
+> host and the alpha→39 chain is confirmed on hardware. A bad QSPI write can
+> still leave the goggles unbootable. Keep the stock recovery image and UART
+> adapter available. Do not use these offsets on Goggles X, Lite, Mini, SE, Sky,
+> or another firmware release.
 
 ## What is installed
 
@@ -42,15 +65,14 @@ The full partition-sized writes are intentional. Writing only the shorter JFFS2
 payload can leave old nodes later in the partition, which JFFS2 may merge into
 the new filesystem.
 
-### Kernel note (this guide does not write the kernel)
+### Kernel
 
-The 39.44.18 OTA contains no kernel, so the goggles keep whichever kernel is
-already installed. The current device runs the alpha kernel, whose root
-password is the known `artosyn`. If you later install the newer `gnd2426`
-kernel, use the patched image:
+The 39.44.18 OTA contains no kernel, so the alpha kernel survives step 2 and
+keeps root at `artosyn`. The optional newer kernel is the patched `gnd2426`
+image, written in the U-Boot step below:
 
-- `work/gnd39/kernel_artosyn.img`
-- size `8075136` bytes, SHA-256
+- `work/gnd39/kernel_artosyn.img` → `kernel.img` on the SD card
+- size `8075136` bytes (`0x7B3780`), SHA-256
   `9cb42d14b8cf36fad1b7e3179f287655f713779b2c82ed674843cbbc877cbff7`
 - root hash `$1$GwSWKfha$iuZRv1S/PQxIoIPNgFT68/` = `artosyn`
 - uImage CRCs recomputed and the decoded initramfs verified
@@ -61,11 +83,12 @@ The stock `gnd2426` image has an unknown root hash; see
 
 ## Why both `userapp0` and `userapp1`
 
-The OTA does not contain the device's live GPT or reveal which slot is active.
-The initramfs `rcS` can select either slot using U-Boot's `part_info` bootarg.
+The initramfs `rcS` selects the live userapp slot from U-Boot's `part_info`
+bootarg. On a V1 `part_info=27479` (0x6B57), bit 11 is set, so **`userapp0` is
+live and is mounted at `/local`**; `userapp1` is not used. That is why
+`userapp0` must be written from U-Boot, never from the running Linux system.
 Write the same image to both slots so either boot choice starts OpenSnail.
-This operation does **not** modify the GPT, kernel, DTB, U-Boot, OP-TEE, or RTOS
-partitions.
+This operation does **not** modify the GPT, DTB, OP-TEE, or RTOS partitions.
 
 | Slot | Absolute QSPI offset | Length |
 |---|---:|---:|
@@ -82,9 +105,9 @@ They follow from the OTA layout and U-Boot `do_qspi_loadpart` at `0x81c14e80`:
    levels or put 5 V on the target UART).
 2. Serial settings: **115200 baud, 8 data bits, no parity, 1 stop bit**, no
    hardware flow control. The console is `ttyS0`.
-3. Physical access to the goggles' debug UART. The exact V1 UART pad/header
-   identification is **not yet confirmed in this repository**; verify ground and
-   signal levels before connecting. Do not infer a pinout from a photograph.
+3. Physical access to the goggles' **3-pin UART0 pads** (the internal header
+   used by the official recovery). Verify ground and signal levels before
+   connecting; do not infer a pinout from a photograph.
 4. A microSD card with a FAT partition readable by U-Boot. Put the image files in
    the root of that partition.
 5. A copy of the original `Avatar_Gnd_39.44.18.img` and the stock recovery image.
@@ -98,8 +121,29 @@ sha256sum -c flash/SHA256SUMS
 ./flash/stage-sd.sh /path/to/mounted/sdcard
 ```
 
-The helper copies the install image, recovery image, checksums, and command
-notes. It only copies files; it never writes a raw device.
+The helper copies the install image, recovery image, patched U-Boot, patched
+kernel, `write-mtd.sh`, checksums, and command notes. It only copies files; it
+never writes a raw device.
+
+## Write the patched U-Boot from Linux
+
+After step 2 (the official 39.44.18 OTA) the 39 build has replaced `uboot0`, so
+the console token is unknown again. `uboot0` is not mounted, so it is safe to
+write from the Linux root shell (`root` / `artosyn`):
+
+```sh
+cd /record
+sha256sum uboot0.img
+sh write-mtd.sh uboot0 uboot0.img
+```
+
+`uboot0.img` is `work/uboot0_v1_welcome2anddy.img` (498048 bytes, SHA-256
+`58c07b1ed04a625a9d3ec0b2d66170fb80b7a6823e4ced9a8ec258c6d7c41eef`). The
+script backs up the current partition to `/record`, erases, writes, and verifies
+the readback. Do **not** reboot after a mismatch; restore the backup it prints.
+
+Power-cycle, then enter the restored U-Boot console with
+**`welcome2anddy`**.
 
 ## Enter U-Boot
 
@@ -107,7 +151,8 @@ notes. It only copies files; it never writes a raw device.
    RX, target RX to adapter TX).
 2. Open the serial terminal and power on the goggles.
 3. The V1 environment has `bootdelay=1`. Repeatedly press **Enter** during
-   power-on to stop autoboot. If Linux starts, reset and try again.
+   power-on to stop autoboot, then enter the U-Boot password
+   **`welcome2anddy`**. If Linux starts, reset and try again.
 4. At the U-Boot prompt, identify the SD device rather than assuming its number:
 
 ```text
@@ -120,6 +165,9 @@ fatls mmc 0:1
 If device `0` is not the SD card or partition `1` is not the FAT partition,
 replace `0:1` below with the values shown by `mmc list` / `mmc part`.
 
+If `qspi probe 50000000 slow 4b` fails, try `qspi probe 100000000 slow 4b`; the
+39.44.18 U-Boot's default `bootcmd` uses 100 MHz.
+
 ## Flash OpenSnail
 
 Run these commands one at a time and inspect every result:
@@ -131,12 +179,18 @@ fatload mmc 0:1 0x82000000 opensnail-userapp.img
 qspi update 0x82000000 0x1060000 0xD00000
 fatload mmc 0:1 0x82000000 opensnail-userapp.img
 qspi update 0x82000000 0x1D60000 0xD00000
+fatload mmc 0:1 0x82000000 kernel.img
+qspi update 0x82000000 0x840000 0x7B3780
 reset
 ```
 
 `qspi update` erases, writes, reads back, and compares the data. Do not continue
 after a probe, load, erase, write, or verification error. Capture the complete
 UART log if anything fails.
+
+The kernel write length is the exact image size, `0x7B3780` (8075136 bytes), not
+the full 8 MiB partition. The userapp writes use the full partition size,
+`0xD00000`, on purpose (JFFS2 stale-node behaviour).
 
 The second `fatload` is deliberate: it reloads known-good data before the second
 slot write instead of assuming RAM remained unchanged.
@@ -201,5 +255,6 @@ No stock OTA RSA private key is needed for this direct U-Boot partition write.
 
 The normal `artosyn_upgrade` / `libar_flash.so` path checks the OTA SHA-256/RSA
 signature. OpenSnail does not have Walksnail's private signing key, so a repacked
-full OTA is not expected to pass the stock updater. The U-Boot route writes only
-the `userapp` partitions and leaves the verified boot chain untouched.
+full OTA is not expected to pass the stock updater. The raw routes write the
+`userapp` partitions and the kernel, and the patched `uboot0` is written from
+Linux; the signed alpha and 39.44.18 OTAs are still the only OTA files used.
