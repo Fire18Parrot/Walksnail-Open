@@ -145,3 +145,31 @@ sync
 
 The button (`bb_match_upgrade_key_task`) touches `/local/sirius-clean-system-flag`
 instead; both are checked by `whether-normal-system.sh`.
+
+## HID protocol details (unresolved)
+
+`test_hid_service` reads `/dev/hidg0` into a 1024-byte buffer (memset 0x5a) and
+dispatches messages. Its parser checks a **260-byte (0x104)** message:
+
+- `ucmd` (0x5d714) is the **response** command: payload is checked for
+  `cammend fail!` / `command success!`.
+- `hert`, `prpa`, `upgd` are the request/heartbeat/upgrade names.
+- `hert` has a separate 8-byte callback (`len == 8`, 4-byte command + 4-byte
+  subcommand; subcommand 4 touches `/factory/sirius-clean-system-flag`).
+- `prpa` runs `/tmp/ota-prepare.sh` (kill apps, umount `/local`/`/usrdata`).
+- `upgd` receives an image and calls `ar_flash_program`; the HID service may not
+  verify the OTA RSA signature (the app does).
+
+Experiments: 8/64/512/1024-byte `hert`+4 reports and 1024-byte `ucmd`+
+`touch /usrdata/sirius-clean-system-flag` variants produced no HID response and
+no VTX state change. The exact request framing (message header, chunk offsets,
+handshake/`sub_proto`) is still unknown; do not blind-flash with `upgd` until it
+is reconstructed.
+
+## Overnight status
+
+- RTX 2060 hashcat masks: 8 lowercase, then 6 alphanumeric (`?l?u?d`), running.
+- No public crack for `$1$ShTcuFXK$uvha4kRPm.fu7REVAQLNt1`.
+- VTX still at 39.44.15; SD card untouched; SSH password unknown.
+- Next physical attempt: hold the VTX button during power-up for ~8 s until the
+  green LED goes out (the earlier attempt likely did not enter clean system).
