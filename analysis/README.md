@@ -27,6 +27,7 @@ findings from inferences and cites file paths, addresses or command output.
 | `userspace-video.md` | video/display/UI pipeline, device nodes, DBus interfaces, instrumentation points |
 | `key-input.md` | keypad UDP protocol, BACK long-press, modmenu design |
 | `rtos-iq-hunt.md` | live RTOS image identity, repack tool, MMIO map, raw-IQ hunt log |
+| `receive-path.md` | RX path RF→demod→ISR→ICC; SPI readback sequence; corrects the `0x6068` inventory's `+0x800` address shift and the "SPI write-only" claim |
 | `vtx-root.md` | 1S VTX V2 update/root paths, clean-system injection, SD preparation |
 | `webui.md` | browser mod menu, routes, musl `stat` workaround, security |
 | `plugin-video-api.md` | plugin-facing video surface: lowdelay D-Bus signatures, mcam method list, TCP 6222 command server, recording/overlay paths, capability matrix, confidence table |
