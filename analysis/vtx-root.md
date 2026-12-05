@@ -173,3 +173,33 @@ is reconstructed.
 - VTX still at 39.44.15; SD card untouched; SSH password unknown.
 - Next physical attempt: hold the VTX button during power-up for ~8 s until the
   green LED goes out (the earlier attempt likely did not enter clean system).
+
+## Reconstructed HID OTA framing (do not run unsupervised)
+
+The service's messages are length-checked individually:
+
+| Message | Length | Layout |
+|---|---:|---|
+| `upgd` start | 8 | `upgd` + u32 total_len |
+| `prpa` | 8 | `prpa` + u32 (0) → `/tmp/ota-prepare.sh` |
+| `file` chunk | 264 (0x108) | `file` + u32 len + name + data; writes `/tmp/<name>` |
+| `ucmd` response | 260 (0x104) | `ucmd` + 256-byte response (`cammend fail!` / `command success!`) |
+| `hert` | 8 | `hert` + u32 subcommand; 4 = touch `/factory/sirius-clean-system-flag` |
+
+The outer HID framing is likely a 4-byte little-endian length before each
+message; the 1024-byte output report can carry one or more messages.
+
+`prpa` runs `/tmp/ota-prepare.sh`, which kills `boot_assist`, `logd`,
+`ar_dsp_alg`, `dbus`, etc. and **unmounts `/local` and `/usrdata`**. That means a
+wrong or interrupted sequence can leave the VTX without its app/network until a
+power cycle. Do not start an OTA/flash while nobody can power-cycle the unit.
+
+Supervised plan when the VTX owner is present:
+
+1. Back up the official `Avatar_Sky_39.44.18.img` and patch the kernel root hash
+   with `tools/patch-kernel-root.py` (same md5crypt patch used for the goggles).
+2. Send `prpa`, `upgd` (total_len), then `file` chunks of the patched image.
+3. Let the service call `ar_flash_program`; it may not verify the OTA RSA.
+4. If it bricks, recover via the VTX USB/UART boot path.
+
+Until then, the only safe autonomous path is the password crack.
