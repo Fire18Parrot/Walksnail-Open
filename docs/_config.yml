@@ -9,6 +9,7 @@ header_pages:
   - install.md
   - prebuilt.md
   - research.md
+  - hardware.md
   - plugin-api.md
   - modmenu.md
   - webui.md
