@@ -692,3 +692,55 @@ which specific bit caused the stuck LED — the sequence touched bits 5, 6,
 and 7 together (via the `0x00000000` and `0x000000e0`/`0x60` writes), so
 this would need isolated single-bit testing to pin down, which was not
 done here given the device needed a physical power cycle to recover.
+
+### Pulled the VTX's own `bb_match` — confirms GPIO39 was the right pin all along
+
+Loop-mounted the already-pulled `walksnail-handoff/scratch/userapp0_padded.img`
+(read-only: `udisksctl loop-setup -r -f ...` then `udisksctl mount -b
+/dev/loopN`, per §2) and pulled `usr/bin/bb_match` straight from the VTX's
+own filesystem.
+
+**`cmp -l` against the goggles' copy (`work/fs/userapp/usr/bin/bb_match`):
+only 20 bytes differ, at a fixed offset near the start of the file.**
+`readelf -n` on both confirms exactly what that is: the `.note.gnu.build-id`
+note (20 bytes, `NT_GNU_BUILD_ID`) — a different hash per build, but **not
+a code difference**. Every other byte, including the entire GPIO-handling
+logic, the `/sys/class/gpio/gpio...` string table, and the `echo '0'/'1' >
+.../gpio128,137/value` LED strings, is byte-for-byte identical. **This
+disproves the standing hypothesis that the VTX ships a different build of
+`bb_match` with a different GPIO literal for its button.** It's the exact
+same binary. GPIO39 was the right pin number after all.
+
+Also checked `shell/run.sh` on the VTX's own image: `bb_match -t 0 &` is
+started unconditionally, no profile/board-type gate around it (ruling out
+"the button-poll task doesn't even run on this VTX's app profile" as an
+explanation too).
+
+**So why didn't it trigger?** Found a more specific, mechanistic answer
+while checking this: `run.sh` also starts a **separate `fpv_sky_led`**
+process (distinct from `fpv_sky_service`), and its own GPIO strings
+confirm it drives the status LED via **GPIO128 and GPIO137** — bank 4
+(`0x40480000`), nowhere near the bank 1 (`0x40420000`) register we wrote
+to. That rules out "we directly hit the same register bits the LED driver
+uses" as the mechanism for the stuck LED.
+
+A better-fitting explanation: the AR9201 DTS marks **port A of each GPIO
+bank as an interrupt controller/source** (`interrupt-controller;
+interrupts = <0x00 0x64 0x04>` on bank 1's `gpio-controller@0`, i.e.
+exactly the port containing GPIO39). Writing `SWPORTA_DDR`/`SWPORTA_DR`
+directly via `/dev/mem`, bypassing the kernel's own IRQ-aware gpiolib
+accessors entirely, can spuriously assert or confuse that bank's
+interrupt line — a plausible, unglamorous explanation for a hang with no
+clean crash signature (heartbeat running, then dead; LED frozen wherever
+it happened to be at the moment of the hang, not specifically "forced
+green" by our write). This would also explain why `bb_match_upgrade_key_task`
+never saw a clean threshold trigger: if its own polling thread or the
+whole system became IRQ-starved partway through the sequence, the 8-second
+counting logic may simply never have run to completion, independent of
+whether GPIO39 itself was the right pin (which it was).
+
+**Net effect: the pin number is confirmed correct; the write mechanism
+itself (direct register poke, bypassing the IRQ-aware driver path) is the
+more likely reason this didn't work, not a wrong GPIO.** Further attempts
+on this specific port should expect the same interrupt-interaction risk
+regardless of which bit is targeted.
