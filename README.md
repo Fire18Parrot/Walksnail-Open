@@ -29,6 +29,41 @@ FPV reception is one possible feature, not the only one.
   [`docs/webui.md`](docs/webui.md).
 - One-time flash procedure documented in `flash/README.md`.
 
+## Recent discoveries
+
+Ongoing research into the **Walksnail 1S VTX V2** (same AR9201 SoC, the air
+unit rather than the goggles) has turned up:
+
+- **Debug UART pads on the VTX board** give a real console to both U-Boot and
+  the Linux login prompt (`ttyS0`) — separate from the MSP/OSD UART
+  `fpv_sky_service` uses on the FPV link. Pinout and wiring:
+  [`docs/hardware.md`](docs/hardware.md).
+- **The U-Boot console password check is the same mechanism and the same
+  stored digest across firmware generations** — raw, unsalted MD5 of the
+  typed command line, confirmed independently on both the V1 goggles' and the
+  VTX's own U-Boot builds (`83c8629b28f36b88e970c2952c174949`). Live-verified
+  against the actual running code (not just static analysis) using the local
+  QEMU machine below. Details: [`analysis/uboot-password.md`](analysis/uboot-password.md).
+- **The local `-M artosyn` QEMU machine now boots raw firmware, not just
+  Linux kernels.** A one-line change lets U-Boot itself run under QEMU via the
+  generic loader, fully interactively, reproducing real-hardware behavior
+  byte-for-byte — a safe way to test password/console hypotheses without
+  touching physical hardware. The VTX's own kernel also boots under QEMU
+  further than the goggles' kernel did, before hitting a different deadlock
+  (a genuine kernel spinlock, not a timing issue). Details:
+  [`analysis/qemu.md`](analysis/qemu.md).
+- **The VTX's SD/storage-chip password-reset injection path is a hardware
+  dead end on units with a broken USB-C port**: the clean-system upgrade
+  scanner (`ar_fpv_upgrade`) only looks at externally-mounted USB storage
+  (the VTX acting as USB host), not the VTX's own storage chip (exposed the
+  other way around, as a USB gadget). No physical SD slot exists as an
+  alternative. Details: [`analysis/vtx-root.md`](analysis/vtx-root.md).
+- GPIO bank/port mapping on the AR9201 confirmed from the real DTS: only
+  **port A of each GPIO bank is interrupt-capable**; a raw `/dev/mem` register
+  write to an interrupt-capable port (e.g. the clean-system button's GPIO39)
+  risks hanging the device, while a non-interrupt port (e.g. GPIO137, also
+  the status LED) does not. Details: [`analysis/vtx-root.md`](analysis/vtx-root.md).
+
 ## Install (quick start)
 
 The step-by-step guide is [`docs/install.md`](docs/install.md). Prebuilt images
