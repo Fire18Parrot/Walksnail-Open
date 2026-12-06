@@ -557,3 +557,49 @@ either way, so it remains the real, actionable primitive: unauthenticated,
 network-reachable, arbitrary physical-memory write. Not yet tested live
 (no write has been attempted against the device at any point in this
 file's testing).
+
+## GPIO controller physical base addresses (confirmed from an actual DTS)
+
+`work/opencode-scratch/out.dts` (a previously-decompiled device tree,
+`compatible = "artosyn,sirius-demo", "artosyn,sirius-9201-smart-usbcam"` —
+"smart-usbcam" strongly suggests this is the VTX's own DTB, not the
+goggles') independently confirms `memory@80000000 { reg = <0x80000000
+0x40000000>; }` — DRAM base `0x80000000`, size 1 GiB. This matches, exactly,
+the address we already live-confirmed as safely readable above — good
+cross-check between two independent sources (live hardware test and static
+DTS extraction).
+
+Same file gives the GPIO controllers: five Synopsys DesignWare APB GPIO
+blocks (`compatible = "snps,dw-apb-gpio"`), each 0x20000 (128 KiB) and
+split into 4 ports of 8 GPIOs (`snps,nr-gpios = <0x08>` per
+`gpio-controller@N`), giving 32 GPIOs per bank, numbered sequentially:
+
+| Bank | Base | GPIO range |
+|---|---|---|
+| 0 | `0x40400000` | 0–31 |
+| 1 | `0x40420000` | 32–63 |
+| 2 | `0x40440000` | 64–95 |
+| 3 | `0x40460000` | 96–127 |
+| 4 | `0x40480000` | 128–159 |
+
+**GPIO 39** (the button pin `bb_match_key_init`/`bb_match_key_read` poll,
+per the earlier section on `bb_match_upgrade_key_task`) falls in **bank 1**
+(`0x40420000`), local offset `39-32=7`, which is **port A, bit 7**
+(`gpio-controller@0` within that bank). Standard Synopsys DW APB GPIO
+register layout (bank-relative offsets): `SWPORTA_DR`=0x00 (output data),
+`SWPORTA_DDR`=0x04 (direction, 1=output), `EXT_PORTA`=0x50 (actual pin
+level, read side). So GPIO39's pin level register is `0x40420050`, bit 7;
+its direction register is `0x40420004`, bit 7; its output-drive register
+(only effective when direction=output) is `0x40420000`, bit 7.
+
+**Not yet attempted live, and here's why:** writing a single bit safely
+requires a *read-modify-write* — read the current 32-bit register value,
+flip bit 7, write it back — to avoid clobbering the other 7 pins sharing
+that port's register (bits 0-6, whatever they're wired to). But the
+`dbg_handle_reg` read sub-command **discards the actual value it reads**
+(see above), so there's no way to fetch the current register contents
+over this channel before writing. A blind write of a guessed 32-bit value
+to `SWPORTA_DDR`/`SWPORTA_DR` at bank 1 risks changing the direction/output
+state of GPIO32-38 as a side effect, not just GPIO39. Low severity (these
+are just other digital I/O pins, not flash/storage), but real, and worth
+flagging before doing it rather than after.
