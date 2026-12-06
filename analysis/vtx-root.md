@@ -661,3 +661,34 @@ Next step to actually resolve this remains what was already written there:
 pull the VTX's own `bb_match` (needs root, or the VTX's own mounted
 `userapp0.img`) and diff the GPIO literal against the goggles' copy, rather
 than keep guessing GPIO numbers blind over this primitive.
+
+### Follow-up: the write sequence did have a real, visible effect — LED went solid, device needed a power cycle
+
+Shortly after the sequence above (and after the mass-storage gadget
+re-enumeration settled), the owner observed the VTX's status LED **stop
+blinking and go solid green** — a real, physical state change, not
+something visible from software alone. A follow-up health check at that
+point showed the UART heartbeat had also degraded (7 frames then total
+silence for the rest of a 5s window) and ping/TCP:1234/SSH were all down.
+This is the same "ran, then stopped mid-capture" signature as the earlier
+cable-adjacent incident, but this time it did not recover on its own.
+
+**A power cycle (by the owner) fully recovered it**: heartbeat back to
+~51 fps, ping/TCP:1234/SSH all responding, `get_sw_ver` still `39.44.18`.
+So nothing was bricked, but this confirms the write sequence (most likely
+the `SWPORTA_DR` write driving all of port A low, bits 5-6 included) did
+put the device into a stuck/hung state that the UART heartbeat alone
+didn't catch until the owner's visual report — **the heartbeat is not a
+fully reliable crash signal on its own; it can keep running briefly or
+intermittently into a state that is actually already failing.** Treat any
+future write to this port (or any GPIO bank) as needing a visual/physical
+check from the owner, not just a heartbeat poll, before concluding it's
+safe.
+
+This also means bits 5-6 of bank-1 port A (whatever they actually control)
+are now a higher-confidence suspect for "LED or other visible indicator,"
+on top of the already-known GPIO128/137 LED pins in bank 4. Not confirmed
+which specific bit caused the stuck LED — the sequence touched bits 5, 6,
+and 7 together (via the `0x00000000` and `0x000000e0`/`0x60` writes), so
+this would need isolated single-bit testing to pin down, which was not
+done here given the device needed a physical power cycle to recover.
