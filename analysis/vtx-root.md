@@ -744,3 +744,81 @@ itself (direct register poke, bypassing the IRQ-aware driver path) is the
 more likely reason this didn't work, not a wrong GPIO.** Further attempts
 on this specific port should expect the same interrupt-interaction risk
 regardless of which bit is targeted.
+
+### Confirmed: only port A of each GPIO bank is interrupt-capable; GPIO137 is a safe, already-understood target
+
+Checked the DTS systematically for all 5 GPIO banks
+(`0x40400000`/`0x40420000`/`0x40440000`/`0x40460000`/`0x40480000`): in every
+one, `interrupt-controller;` appears only on `gpio-controller@0` (port A,
+bits 0-7 of the bank). Ports B/C/D (`gpio-controller@1/2/3`) never have it.
+GPIO39 (bank 1, port A) is therefore inherently interrupt-capable, consistent
+with the hang above.
+
+`fpv_sky_led` drives the status LED via **two** different GPIOs that turn out
+to sit on different kinds of port: GPIO128 (bank 4, port A, bit 0 —
+interrupt-capable, same risk class as GPIO39) and **GPIO137** (bank 4, port B,
+bit 1 — confirmed non-interrupt). Register addresses for GPIO137, standard
+DW APB GPIO layout on bank 4's base `0x40480000`: `SWPORTB_DDR = 0x40480010`,
+`SWPORTB_DR = 0x4048000c`, `EXT_PORTB = 0x40480054`.
+
+GPIO137 is therefore the best candidate for any future raw `/dev/mem` GPIO
+write test: already fully understood (it's the LED's own pin, so the stock
+firmware already toggles it constantly with no ill effect), confirmed off the
+interrupt-capable port, and gives an immediate, observable, low-risk result
+(LED blink) to validate the write primitive without the hang risk hit above.
+Not yet live-tested.
+
+## UART debug pads: a real console, separate from the MSP UART
+
+The VTX has a second, physically separate UART exposed on debug pads (found by
+inspection, not MSP-related): `ttyS0`, wired to both **U-Boot** and the
+**Linux login prompt** (`art_sirius login:`). This is unrelated to
+`fpv_sky_service`'s MSP traffic on `ttyS1` — the two sections (§3) analyzing
+`mspFcProcessReply`/the WRITE_STRING overflow are a dead end for *this* access
+path, not because they were wrong, but because they're simply a different
+UART than the one that matters for console access.
+
+The VTX's own USB-C port is physically broken (unrelated to anything done in
+this project — a pre-existing hardware fault), so these pads, soldered to a
+USB-TTL adapter, are the primary working access path now. Confirmed live over
+this console:
+
+- U-Boot boots normally, `Hit Enter key to stop autoboot` works, drops to a
+  working `=>` shell. Any non-blank command immediately triggers
+  `### Please input uboot password: ###`; `welcome2anddy` (the goggles'
+  password) is rejected. Full mechanism, live-verified reproduction under
+  QEMU, and cracking status: `analysis/uboot-password.md`.
+- Linux boots to `art_sirius login:` (standard getty), gated by the same
+  unknown root password hash (`$1$ShTcuFXK$...`) being cracked in the
+  background (see "Password cracking" above).
+
+## Clean-system/upgrade mode needs a USB flash drive in host mode — dead end on this unit
+
+A real "clean system" boot was captured (triggered by the physical GPIO39
+button hold, not a raw register write — confirming the button path itself
+works correctly, independent of the `/dev/mem` write risk discussed above).
+It printed `STARTUP clean system COMPLETE` then looped
+`not find upgrade file N` / `upgrade ...` ten times before giving up
+(`upgrade finished, ret = -2`).
+
+The actual work in that path is `/tmp/ar_fpv_upgrade -r 1 -v $BOARD_VER &`
+(invoked from `/etc/init.d/start_clean_system.sh`, itself called from
+`shell/run.sh` when `/local/sirius-clean-system-flag` exists or 8 arguments
+are passed). `ar_fpv_upgrade`'s strings confirm what it's actually doing:
+`opendir`/`readdir` over **`/media/*`**, looking for a filename with the
+`Avatar_Sky_` prefix (`"find target file!path=/media/%s/%s"`,
+`"not find upgrade file %d"`). That's a path for an **externally-mounted USB
+mass-storage device plugged into the VTX acting as USB host** — not the
+VTX's own storage chip, which is exposed the other way around (VTX as a USB
+*device*/gadget to whatever it's plugged into).
+
+Since the VTX's own USB-C port is physically broken, it cannot act as USB
+host at all, regardless of pin/firmware details. **The prepared
+SD/storage-chip password-reset injection
+(`Avatar_Sky_39.44.19.;cd ..;...;sh x;.img`, §2) cannot work on this specific
+unit** — it was never going to be found by this scan, broken port or not,
+because the storage chip was never the right place for it; a true external
+USB drive would be, but the port to plug one into no longer works. This isn't
+a protocol/software problem to fix — it's a hardware dead end for this VTX.
+No alternative SD slot exists on this board (USB is the only storage
+interface besides the soldered eMMC).
