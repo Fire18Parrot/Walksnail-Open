@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..7136e25
 --- /dev/null
 +++ b/hw/arm/artosyn.c
-@@ -0,0 +1,153 @@
+@@ -0,0 +1,162 @@
 +/*
 + * Minimal Artosyn AR9201 (Sirius) machine for bring-up testing.
 + *
@@ -123,7 +123,16 @@ index 0000000..7136e25
 +    s->bootinfo.loader_start = ARTOSYN_RAM_BASE;
 +    s->bootinfo.board_id = 0;
 +    s->bootinfo.psci_conduit = QEMU_PSCI_CONDUIT_DISABLED;
-+    arm_load_kernel(ARM_CPU(cpu), machine, &s->bootinfo);
++
++    /*
++     * Only go through the Linux-kernel loader when -kernel was given.
++     * Raw firmware (SPL/U-Boot) at a fixed link address is injected via
++     * -device loader,file=...,addr=...,cpu-num=0 on the command line
++     * instead, so the real reset vector/entry point is used untouched.
++     */
++    if (machine->kernel_filename) {
++        arm_load_kernel(ARM_CPU(cpu), machine, &s->bootinfo);
++    }
 +}
 +
 +static void artosyn_machine_init(ObjectClass *oc, const void *data)

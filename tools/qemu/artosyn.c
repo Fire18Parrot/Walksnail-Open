@@ -117,7 +117,16 @@ static void artosyn_init(MachineState *machine)
     s->bootinfo.loader_start = ARTOSYN_RAM_BASE;
     s->bootinfo.board_id = 0;
     s->bootinfo.psci_conduit = QEMU_PSCI_CONDUIT_DISABLED;
-    arm_load_kernel(ARM_CPU(cpu), machine, &s->bootinfo);
+
+    /*
+     * Only go through the Linux-kernel loader when -kernel was given.
+     * Raw firmware (SPL/U-Boot) at a fixed link address is injected via
+     * -device loader,file=...,addr=...,cpu-num=0 on the command line
+     * instead, so the real reset vector/entry point is used untouched.
+     */
+    if (machine->kernel_filename) {
+        arm_load_kernel(ARM_CPU(cpu), machine, &s->bootinfo);
+    }
 }
 
 static void artosyn_machine_init(ObjectClass *oc, const void *data)

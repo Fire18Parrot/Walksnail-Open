@@ -210,3 +210,93 @@ ST=1 tools/qemu/run-arm.sh /local/usr/bin/fpv_grd_service
 
 The sandbox is read-only over the guest root except for a fresh `/tmp`; no host
 paths outside `/tmp/opencode` are modified.
+
+## VTX (Sky) firmware: U-Boot boots fully, kernel reaches further, new deadlock
+
+Everything above was against the Gnd/V1 firmware's kernel. Doing the same with
+the VTX's own `sky394418/uboot0.img` and `kernel0.img` needed one board-model
+change and turned up a second, different deadlock.
+
+### Board-model change: raw firmware boot via the generic loader
+
+`artosyn_init()` used to call `arm_load_kernel()` unconditionally, which only
+understands zImage/uImage-style Linux boot and would error out or do nothing
+useful with no `-kernel` given. It's now gated:
+
+```c
+if (machine->kernel_filename) {
+    arm_load_kernel(ARM_CPU(cpu), machine, &s->bootinfo);
+}
+```
+
+With no `-kernel`, raw firmware (SPL/U-Boot) can be injected at its real link
+address via QEMU's generic loader instead, with the CPU's reset PC pointed
+straight at it: `-device loader,file=...,addr=...` + `-device
+loader,addr=...,cpu-num=0`. `tools/qemu/run-vtx.sh uboot|kernel <image>` wraps
+both modes.
+
+### U-Boot: boots and runs fully interactively, byte-for-byte matching real hardware
+
+`sky394418/uboot0.img` carries a 64-byte "OTRA" header whose bytes `0x0c-0x0f`
+are the LE u32 load address (`0x81c00000` for this build, confirmed against
+the image size field too); stripping the header and loading the rest there
+with the CPU reset PC set to the same address is enough — no SPL/miniloader
+emulation needed, because the image is fully position-dependent code that
+doesn't expect prior hardware init beyond an early UART.
+
+Result: identical behavior to the real UART debug-pad console (see
+`uboot-password.md` for the password-check details this let us verify live):
+same banner (`U-Boot 2017.07Arto (Apr 18 2026 - 10:59:05 +0800)`), same
+`Hit Enter key to stop autoboot`, drops to a working `=>` shell, and any
+non-blank command triggers `### Please input uboot password: ###` exactly
+like the physical unit.
+
+### Kernel: reaches deep into driver probing, then a different hang
+
+`kernel0.img` is a uImage-wrapped, self-extracting zImage (load/entry
+`0x83000000`, Linux 4.9.38). Booting it the normal way (`-kernel`/`-dtb`,
+*not* the raw loader) needs a matching DTB; the VTX's own recovered DTS
+(`tools/qemu/sky-vtx.dts`, originally `work/opencode-scratch/out.dts` —
+compatible `artosyn,sirius-demo`) compiles with `dtc` after one fix (an
+`interrupt-parent` property had ended up after a subnode, which `dtc`'s text
+parser rejects; moved it back above `memory@80000000`).
+
+With that DTB, the kernel reaches **much further** than the Gnd kernel above:
+full CPU/MMU bring-up, network stack init, and almost every platform driver
+probe (Ethernet, dwc3/USB, Type-C/tcpc, i2c core, MMC/SDHCI, PWM) — using only
+the unimplemented-device catch-all for anything not explicitly modeled.
+
+It then hangs, every run, right after `hctosys: unable to open rtc device
+(rtc0)`, with zero further output even after 40s wall time. Attaching GDB to
+the stalled guest:
+
+```text
+0x805c4338 in ?? ()
+=> 0x805c4338:  ldrh  r3, [r2]
+   0x805c433c:  cmp   r1, r3
+   0x805c4340:  bne   0x805c4334
+   0x805c4344:  dmb   ish
+```
+
+That's ARM Linux's ticket-spinlock busy-wait (`arch_spin_lock`), with no
+timeout — a genuine deadlock, not a slow probe. Disabling the `mmc@42000000`
+and `sdhci@64500000` DTB nodes (`status = "disabled"`) to rule out an MMC
+card-detect poll loop changes nothing: identical hang, same point. The
+backtrace past the spinlock is unreliable (no kernel symbols available for
+this exact build — `work/sky_extracted/vmlinux.bin` is a raw/compressed dump,
+not an ELF `nm`/`objdump` can read), so the actual lock holder isn't pinned
+down; the most likely candidate given probe order is `wait_for_device_probe()`
+blocking forever on a deferred I2C PMIC (`da9062@58`) that our I2C controller
+stub can never really complete a transaction with. Not pursued further this
+session; the next step would be disabling that node the same way as MMC/SDHCI
+above, or implementing enough of the DW I2C controller to complete a transfer.
+
+### Environment note (unrelated to the board model)
+
+A from-scratch rebuild of this checkout can fail with `fatal error:
+standard-headers/linux/virtio_config.h: No such file or directory` — some
+`subprojects/{libvduse,libvhost-user}/standard-headers/linux` and similar
+symlinks had been flattened into plain-text files (containing the link target
+as a string) by a prior copy/archive step, not a real source change.
+`git checkout -- <path>` on the affected files restores them as real symlinks
+and fixes the build; `git status` flags them as type-changed (`T`).
