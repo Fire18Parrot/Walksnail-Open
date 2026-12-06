@@ -517,3 +517,43 @@ fault would be unaffected by power-cycling the VTX itself). If a power
 cycle does *not* clear it, check the cable/connections first before assuming
 anything worse — do not conclude the unit is bricked from software symptoms
 alone.
+
+### Update: power cycle restored the VTX; the crash was very likely the cable, not the reads
+
+After a physical power cycle, the VTX came back fully healthy: 0% ping loss,
+TCP:1234 and SSH:22 both open, UART heartbeat back to ~50 fps. Re-tested
+each of the three previously-untested addresses **one at a time**, checking
+the heartbeat immediately before and after each:
+
+- `0x80000000`: 14-byte reply, heartbeat unaffected.
+- `0x83000000`: 14-byte reply, heartbeat unaffected.
+- `0x90000000`: 14-byte reply, heartbeat unaffected.
+
+All three are individually safe to read. This means the earlier incident
+almost certainly **was** the known finicky-cable disconnect coinciding with
+the test, not something triggered by the reads themselves — no single
+address reproduces it in isolation.
+
+### Correction: the read path does not actually return memory contents
+
+Comparing the three 14-byte replies above
+(`ff5a0001<seq:u16><len=1:u32><hdrchk><datachk?><data>`) byte-by-byte: the
+only bytes that differ between them are a global sequence counter
+(`0x2a8ba8`, incremented on every `client_send_ack` call) and its
+dependent checksum byte. **The 1-byte data body is always `0x01`, regardless
+of which address was read.** Tracing `client_send_ack`'s caller inside the
+read handler (`0x15600`) confirms why: after the mmap-and-read loop
+completes (for *either* sub-mode), the success path at `0x15798` writes a
+**literal constant `1`** into a 1-byte local buffer and sends *that* —
+the actual word(s) read from `/dev/mem` are computed (used only to decide
+mmap succeeded) and then **discarded**, never placed in the response.
+
+**Practical effect: `dbg_handle_reg`'s read sub-command cannot be used to
+exfiltrate memory contents over the network as implemented** — it's only
+useful as an oracle for "is this physical address mappable" (a reply means
+yes; a timeout means `mmap()` failed, e.g. for address `0x0`). The **write**
+sub-command has no equivalent limitation — it has no data to report back
+either way, so it remains the real, actionable primitive: unauthenticated,
+network-reachable, arbitrary physical-memory write. Not yet tested live
+(no write has been attempted against the device at any point in this
+file's testing).
