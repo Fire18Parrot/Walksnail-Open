@@ -603,3 +603,61 @@ to `SWPORTA_DDR`/`SWPORTA_DR` at bank 1 risks changing the direction/output
 state of GPIO32-38 as a side effect, not just GPIO39. Low severity (these
 are just other digital I/O pins, not flash/storage), but real, and worth
 flagging before doing it rather than after.
+
+### Live write test (this session): primitive works, button emulation did not
+
+Sequence sent (owner authorized, accepting the collateral-bit risk above):
+
+1. `WRITE 0x40420004 = 0x00000080` (`SWPORTA_DDR`, bit7=output). The reply
+   to this (and every write below) was a **27-byte ack**, richer than the
+   read path's fixed 1-byte ack — worth noting but **not** reliably
+   decoded: a field that looked like it might be "the previous register
+   value" (`0x60`) turned out **identical across two different writes to
+   two different addresses**, so it's far more likely a fixed/constant
+   protocol field (or an uninitialized stack value) than a genuine
+   readback. Do not treat it as a working read-back channel without
+   further verification.
+2. Out of caution for the possible (but unconfirmed) old-value `0x60`,
+   corrected to `WRITE 0x40420004 = 0x000000e0` (preserve bits 5-6, set
+   bit7) before continuing.
+3. `WRITE 0x40420000 = 0x00000000` (`SWPORTA_DR`, drive all of port A low,
+   including bit7/GPIO39 — active-low "pressed").
+4. Held ~9s (past the confirmed 8000ms threshold in
+   `bb_match_upgrade_key_task`). Heartbeat and ping both stayed healthy
+   throughout the hold.
+5. `WRITE 0x40420004 = 0x00000060` (restore direction to the assumed
+   original, releasing the override — bit7 back to input).
+
+**No crash at any point** — heartbeat stayed ~51 fps and ping worked
+throughout steps 1-5. Shortly after release, the VTX's USB mass-storage
+gadget function (`File-Stor Gadget`, 7 GiB exFAT, matching the storage
+chip described in §1) became visible to the host for the first time this
+session, and TCP:1234/SSH/ping all dropped briefly before a full USB
+re-enumeration — but **the UART heartbeat never interrupted during this**,
+so it was a USB-level re-enumeration, not a crash or reboot. Host-side IP
+had to be reassigned afterward (routine after any gadget re-enumeration;
+see §"finicky cable").
+
+**Mounted the storage chip read-only afterward to check for effect:**
+the prepared SD-injection files from the earlier (pre-this-session) setup
+(`Avatar_Sky_39.44.19.;cd ..;...;sh x;.img`, `x`, `fpv_factory_upgrade_mode.txt`)
+are all still present, **unmodified, with their original timestamps**.
+`ar_fpv_upgrade`'s own cleanup (`chmod +w; sync; rm -rf` on the matched
+image) never ran — if it had, that file would be gone. `Avatar_version.txt`
+on the chip still reads `39.44.18`, and `get_sw_ver` still reports
+`39.44.18` live, confirming no upgrade/clean-system flow actually executed.
+
+**Conclusion: the write primitive itself works (acks received, no crash,
+full recovery), but this specific GPIO39 button-emulation attempt did not
+demonstrably trigger clean-system mode.** The mass-storage gadget
+appearing was most likely incidental (the same finicky-cable-driven
+re-enumeration seen earlier in this file, or a side effect of some other
+part of the write sequence), not evidence of a successful trigger. This is
+consistent with — and does not resolve — the standing open question in
+the `bb_match_upgrade_key_task` section above: **GPIO39 may simply be the
+wrong pin for this specific VTX board** (the number was taken from the
+goggles' copy of `bb_match`, never confirmed against the VTX's own copy).
+Next step to actually resolve this remains what was already written there:
+pull the VTX's own `bb_match` (needs root, or the VTX's own mounted
+`userapp0.img`) and diff the GPIO literal against the goggles' copy, rather
+than keep guessing GPIO numbers blind over this primitive.
