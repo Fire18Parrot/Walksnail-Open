@@ -247,3 +247,40 @@ front end is cheap and was present in the later chip.
 The fallback is an ADC/readback register inside the AR8003 over SPI
 (`read_rf_reg`), which [S] is probably limited to around 100 k single-byte reads per
 second: enough to peek at a spectrum, not to receive video.
+
+### First hardware sweep (2026-12-07): `0x800`–`0xfff` is a mirror
+
+`iqprobe sweep --from 0x60680600 --to 0x60681000 --reads 256 --width 32` on
+the V1. Raw TSV kept locally as `work/iqprobe/sweep-600-fff-1.tsv`.
+
+- **[C] All 640 words read with no hang.** Median **257 ns per 32-bit read
+  from Linux userspace (~3.9 M reads/s)**; a few single reads took 360–780 ns.
+- **[C] No word changes at sample rate.** 7 words changed slowly
+  (≤ 0.16 M changes/s), all with 1–3 toggled bits in one byte: status/state
+  fields, not I/Q. Best I/Q-score 1/8.
+- **[C] The block decodes only 2 KiB: address bit 11 is ignored, so
+  `0x60680800`–`0x60680fff` mirrors `0x60680000`–`0x606807ff`.** Every page
+  starts with `0x77090200` (the `0x000` word), `0x81c` reads `0x82000000`
+  (= `0x01c`, TX interleave DMA), `0xb08` reads `0x30170000` (= `0x308`) and
+  `0xb40` reads `0x30140000` (= `0x340`). Against the earlier `bbdump.sh`
+  capture with no VTX, pages `0xa`/`0xb` match `0x2`/`0x3` in 64/64 words and
+  pages `0x8`–`0xd` in 51–62/64; `0xe`/`0xf` match `0x6`/`0x7` in 59/64 and
+  53/64. The mismatches are live AGC/status words read at different times.
+- **[I] The sweep ran with no VTX linked:** pages `0xc`/`0xd` match the
+  no-VTX dump (60/64, 51/64) much better than the linked one (38/64, 32/64).
+
+So the only new territory was `0x600`–`0x7ff` (128 words). Page `0x7`
+holds what look like per-chain gain/power statistics (`0x760`–`0x79c`,
+`0x720` in the `0x6c1c`/`0x6c3d`/`0x6c7e` family seen cycling at `0x520`),
+but nothing there moves at sample rate with the receiver idle.
+
+**Consequence for the hypothesis:** the AR8030's tap sits in a status bank at
+`BB+0xe30`–`0xe94` of a 4 KiB block; the AR9201 block has no such upper bank.
+If a tap exists it is inside `0x000`–`0x7ff` (only ever read once per word by
+`devmem`, never in a tight loop) or in a different MMIO block.
+
+Next run: `--from 0x60680000 --to 0x60680800`, once idle and once with a VTX
+linked. Reading `0x000`–`0x5ff` repeatedly can consume read-to-clear status
+bits the RTOS ISR expects (`0x000`, `0x344`): at worst a dropped slot or a
+link glitch, not a flash change. The four earlier `bbdump.sh` runs read this
+range without a hang.

@@ -6,8 +6,9 @@
  * raw samples out of the radio is a single baseband register that always holds
  * the newest filtered I/Q sample (8-bit I low byte, 8-bit Q high byte). The
  * stock firmware never reads it, so a static scan of firmware register
- * accesses cannot find it. The AR9201 baseband region 0x60680600-0x60680fff
- * has never been read on hardware; this tool reads it.
+ * accesses cannot find it. The AR9201 baseband block decodes 2 KiB
+ * (0x60680000-0x606807ff; 0x800-0xfff is a mirror). This tool reads every
+ * word of it in a tight loop to see which ones change at sample rate.
  *
  * This program NEVER writes a register. It maps /dev/mem read-only.
  *
@@ -22,8 +23,9 @@
  *   --out PATH     output file (sweep: TSV, capture: .iqp binary)
  *
  * sweep options:
- *   --from ADDR    first address   (default 0x60680600)
- *   --to ADDR      end, exclusive  (default 0x60681000)
+ *   --from ADDR    first address   (default 0x60680000)
+ *   --to ADDR      end, exclusive  (default 0x60680800; the block
+ *                  decodes 2 KiB, 0x800-0xfff mirrors 0x000-0x7ff)
  *   --reads N      reads per word  (default 256)
  *   --width 8|16|32 access width   (default 32)
  *   --settle-us N  pause between words (default 200)
@@ -211,7 +213,7 @@ static void journal_set(int fd, uint32_t addr)
 
 static int cmd_sweep(int argc, char **argv)
 {
-    uint32_t from = 0x60680600u, to = FENCE_HI, reads = 256, settle = 200;
+    uint32_t from = 0x60680000u, to = 0x60680800u, reads = 256, settle = 200;
     unsigned width = 32;
     const char *out = "/record/iqprobe/sweep.tsv";
     char jpath[512] = "";

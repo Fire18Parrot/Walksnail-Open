@@ -7,8 +7,10 @@ and only `0x60680000`–`0x60680fff` can be mapped at all. The SPI block at
 `0x60681000` is excluded because reading its data register pops the RF
 readback FIFO.
 
-Status: **host-tested only** (`tools/iqprobe-test.sh`). Not yet run on
-hardware.
+Status: first hardware sweep done (`0x600`–`0xfff`, no VTX linked): no
+sample-rate register, no hangs, ~3.9 M reads/s, and **`0x800`–`0xfff` turned
+out to mirror `0x000`–`0x7ff`**. See `analysis/rtos-iq-hunt.md`. The default
+range is now the whole real block, `0x60680000`–`0x606807ff`.
 
 ## Risk
 
@@ -31,7 +33,7 @@ or directly:
 
 ```sh
 /local/plugins/iqprobe/bin/iqprobe sweep \
-    --from 0x60680600 --to 0x60681000 --reads 256 --out /record/iqprobe/sweep.tsv
+    --from 0x60680000 --to 0x60680800 --reads 256 --out /record/iqprobe/sweep-linked.tsv
 ```
 
 Each word is read `--reads` times back to back. The TSV records first/min/max
@@ -46,27 +48,33 @@ change rate, and a flag:
 | `HANG` | the device hung on this word in an earlier run; skipped |
 
 **If the goggles hang:** power-cycle and start the same sweep again with the
-same `--out`. The journal (`sweep.tsv.cursor`) names the word that was being
-read; it is written as `HANG` and the sweep resumes after it. Use a new
-`--out` file for a new range.
+same `--out`. The journal (`<out>.cursor`) names the word that was being
+read; it is written as `HANG` and the sweep resumes after it. A finished file
+is never re-swept, so use a new `--out` (or `IQPROBE_TAG`) for each new run.
 
-Run it twice: once with **no VTX**, once with a **VTX linked** (receive chain
-active). A tap should only come alive when the receiver is running.
+Reading `0x000`–`0x5ff` in a loop can consume read-to-clear status bits the
+RTOS interrupt handler expects (`0x000`, `0x344`). Worst expected effect: a
+dropped slot or a link glitch while the sweep passes those words.
 
-Overrides for the plugin action go in `/local/plugins/.data/iqprobe/iqprobe.env`:
+Run it twice: once with **no VTX** (`IQPROBE_TAG=idle`), once with a **VTX
+linked** (`IQPROBE_TAG=linked`). A tap should only come alive when the
+receiver is running.
+
+Overrides for the plugin action go in `/record/iqprobe/iqprobe.env` on the SD
+card (easiest: edit it on the PC) or `/local/plugins/.data/iqprobe/iqprobe.env`:
 
 ```sh
-IQPROBE_FROM=0x60680000      # include the already-mapped pages 0-5
-IQPROBE_TO=0x60681000
+IQPROBE_FROM=0x60680000      # default: the whole 2 KiB block
+IQPROBE_TO=0x60680800
+IQPROBE_TAG=linked           # results: sweep-60680000-60680800-linked.tsv
 IQPROBE_READS=1024
 IQPROBE_WIDTH=32             # the AR8030 chain-B tap needed a 32-bit read
-IQPROBE_OUT=/record/iqprobe/sweep-linked.tsv
 ```
 
 ## 2. Rank the candidates (on the PC)
 
 ```sh
-tools/iqprobe_analyze.py sweep sweep.tsv
+tools/iqprobe_analyze.py sweep sweep-60680000-60680800-linked.tsv
 ```
 
 A tap changes between back-to-back reads **and** toggles many bits in both
