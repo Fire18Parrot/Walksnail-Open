@@ -284,3 +284,45 @@ linked. Reading `0x000`–`0x5ff` repeatedly can consume read-to-clear status
 bits the RTOS ISR expects (`0x000`, `0x344`): at worst a dropped slot or a
 link glitch, not a flash change. The four earlier `bbdump.sh` runs read this
 range without a hang.
+
+### Second sweep (2026-12-07): the whole 2 KiB block, receiver searching
+
+`iqprobe sweep --from 0x60680000 --to 0x60680800 --reads 4096 --width 32`,
+no VTX present (the goggles keep searching for one). Raw TSV kept locally as
+`work/iqprobe/sweep-60680000-60680800-idle.tsv`.
+
+- **[C] 512 words, no hang, no visible side effect.** 255 ns per read
+  (~3.9 M reads/s). Each word was watched for ~1 ms.
+- **[C] No word changes at sample rate.** The fastest change at ~0.12 M
+  changes/s (about every 8 µs), and only in 3-bit fields:
+  `0x408`/`0x40c`/`0x410` and their twins `0x608`/`0x60c`/`0x610`, values
+  of the form `0x0?60` with `?` = 8..e (`0x40c` also `0x29`..`0x2d`).
+- **[I] Those 3-bit fields are AGC / gain-state codes**, stepping while the
+  receiver hunts. So the receive chain *was* running during the sweep.
+- **[C] A second group updates about once per millisecond**: `0x598`,
+  `0x650`, `0x658`, `0x71c`, `0x728`, `0x73c`, `0x764`, `0x794`, `0x7d0`.
+  `0x760`–`0x79c` hold pairs of 16-bit values (e.g. `0x04a4`/`0x069d`);
+  **[I]** per-chain power/energy measurements per slot or search step.
+- **[C] The earlier "changes on every read" note for `0x528` and
+  `0x560`–`0x59c` does not hold while searching:** only `0x598` changed (twice
+  in 1 ms).
+- **[I] `0x400`–`0x4ff` partly aliases `0x600`–`0x6ff` with no VTX**
+  (`0x408`–`0x410` behave exactly like `0x608`–`0x610`).
+
+**Verdict for the baseband block [I, strong]:** with the receiver running and
+the AGC visibly active, an AR8030-style tap would have shown thousands of
+changes per word. None did. The AR9201 baseband register block
+(`0x60680000`–`0x606807ff`) has no sample-tap register. A linked VTX is not
+expected to change this: the receiver is already on while searching.
+Residual gaps: 8/16-bit reads were not swept (the AR8030 returned different
+data for a 16-bit read at one address), and words were watched for only
+~1 ms each.
+
+Remaining places a tap could live, in order of cost:
+
+1. **Another MMIO block** between the AR8003's digital I/Q interface and the
+   baseband (an RF-interface / front-end block). Find it statically: list every
+   peripheral base the `a7_rtos` image touches and subtract the ones the DTB
+   names.
+2. **The AR8003/AR8003S over SPI** (`read_rf_reg`): single-byte readbacks only,
+   [S] about 100 k/s at best. Enough for a coarse spectrum, not for video.
