@@ -381,3 +381,13 @@ What the radio *does* expose to software: per-chain power/energy words
 SNR/LDPC statistics, and the frequency-sweep machinery (`bb_fs_restart`,
 `freq_sweep_isr`, `BB_SweepSkyEnergy`). That is enough for a coarse
 per-channel energy scanner, not for I/Q.
+
+### `sram_dump` has no consumer (2026-12-07)
+
+**[C]** The `sram_dump` handler (`0x8a04ed7c`) XORs byte `0x8a4ac2e6`
+(debug struct `0x8a4ac258` + `0x8e`) and prints enabled/disabled. Of the 41
+functions that build `0x8a4ac258` with `movw`/`movt` and load or store
+through it, the only ones that touch `+0x8e` are the CLI handlers in the
+`0x8a04e9xx`–`0x8a04eaxx` region (toggle and print). No literal-pool copy of
+the base and no getter returning it exist. **[I]** The flag is a dead debug
+switch: no SRAM or sample dump is behind it.
