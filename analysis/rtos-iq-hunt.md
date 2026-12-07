@@ -175,3 +175,75 @@ The stock RTOS has no raw-IQ path. A custom image only helps if an undocumented
 AR8003/baseband test mux exists; the static map and the test hooks do not show
 one. Continuing means blind register experimentation, with `bb_factory_cfg.json`
 backed up and OTP off-limits.
+
+## Sample-tap hypothesis (reopens path 1)
+
+Status: **hypothesis, untested on hardware.** The experiment is the `iqprobe`
+plugin (`plugin-layer/overlay/plugins/examples/iqprobe/`).
+
+**[C, external] The AR8030 has no sample buffer either, and still gives raw
+I/Q.** [AnalogAscention](https://github.com/abdukir/AnalogAscention)
+(`docs/HARDWARE.md`) turns the AR8030 into an analog FM receiver. Its authors
+found no capture RAM, debug bus or DMA request that carries samples. The only
+source is a **sample tap**: a baseband register that always holds each
+chain's newest post-filter I/Q sample (chain A `BB+0xe78` low 16 bits, chain B
+`BB+0xe74` high 16 bits; 8-bit I low byte, 8-bit Q high byte). The radio CPU
+or a memory-to-memory DMA polls it at 8.6–16 M reads/s. Neither the stock
+AR8030 firmware nor Open8030 reads `0xe74`/`0xe78`.
+
+**[I] The method above could not have found such a tap on the AR9201:**
+
+- the static MMIO map lists only what the RTOS touches; a tap the RTOS never
+  reads is invisible to it;
+- the DMA dumps look for a sample *buffer*; a tap is one register;
+- `bbdump.sh` and `read_bb_reg` stop at page 5 (`0x606805ff`).
+  **`0x60680600`–`0x60680fff` has never been read on hardware.** On the AR8030
+  the tap sits in exactly such an unused status bank (`0xe30`–`0xe94`).
+- `0x60680528` and `0x60680560`–`0x6068059c` were seen changing on every
+  read and filed as energy/AGC; nobody checked whether their values are
+  packed 8-bit I/Q.
+
+**[C] The register layouts are not shared.** Open8030's baseband offsets
+(frame engine `0x800`–`0xfff`, per-user profiles `0x9a0`+) do not line up with
+the AR9201's (`0x01c`, `0x0c0`, `0x308`, `0x340`, `0x4e4`, ...). So the tap
+address cannot be assumed to be `0x60680e78`; it has to be found.
+
+**[S] Why it might exist anyway.** The AR8003 hands digital I/Q to the
+AR9201 baseband, which needs the same DC-removal, channel-filter and
+resampler front end as the AR8030 before the FFT. A debug read-out of that
+front end is cheap and was present in the later chip.
+
+### The experiment
+
+1. `iqprobe sweep` over `0x60680600`–`0x60680fff`, read-only, with a
+   per-word fsync'd crash journal on the SD card. Once with no VTX, once with
+   a VTX linked.
+2. `tools/iqprobe_analyze.py sweep` ranks words that change at ≥ 1 MHz and
+   toggle many bits in both bytes of a 16-bit half.
+3. `iqprobe capture <addr>` on each candidate (pinned CPU, `mlockall`,
+   `CLOCK_MONOTONIC` stamps every 256 reads), then
+   `tools/iqprobe_analyze.py capture` for I/Q statistics and a spectrum. The
+   deciding test is a CW tone at a known offset that shows up, and moves, in
+   the spectrum.
+4. Repeat step 3 on `0x60680528` and `0x60680560`–`0x6068059c`.
+
+### What a positive result would and would not give
+
+- **Partial I/Q**: bursts while the receiver is on (stock TDD schedule), at
+  whatever rate Linux can read the bus (unknown; the sweep TSV measures
+  ns/read). `bb_recfg_cmd slot_bw` can narrow the channel to 1.25–5 MHz so
+  that a few M reads/s is enough.
+- **Continuous capture** would also need the receiver held on with fixed
+  tuning and gain, i.e. a patched `a7_rtos` (loadable from a file with
+  `boot_assist`, see above) or an RTOS state that keeps the receiver
+  listening (sweep/search).
+- **Faster reads**: the DesignWare AXI DMA at `0x60620000` sits next to the
+  baseband and could copy from a fixed source address, as AnalogAscention's
+  DMA path does. That needs a kernel-side owner for the channel; not
+  attempted.
+
+### If nothing is found
+
+The fallback is an ADC/readback register inside the AR8003 over SPI
+(`read_rf_reg`), which [S] is probably limited to around 100 k single-byte reads per
+second: enough to peek at a spectrum, not to receive video.

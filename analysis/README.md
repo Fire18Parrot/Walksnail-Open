@@ -26,7 +26,7 @@ findings from inferences and cites file paths, addresses or command output.
 | `rf-reassessment.md` | rigorous RF feasibility: exact silicon (AR9201 + AR8003/AR8003S 2-chain), full PHY spec (2.4/5.8 GHz, 1.25–40 MHz, BPSK–256QAM, LDPC/HARQ, TX2/RX4), incompatibility with DJI O3/O4, RubyFPV, OpenIPC/WFB‑NG, analog impossibility, evidence/confidence table |
 | `userspace-video.md` | video/display/UI pipeline, device nodes, DBus interfaces, instrumentation points |
 | `key-input.md` | keypad UDP protocol, BACK long-press, modmenu design |
-| `rtos-iq-hunt.md` | live RTOS image identity, repack tool, MMIO map, raw-IQ hunt log |
+| `rtos-iq-hunt.md` | live RTOS image identity, repack tool, MMIO map, raw-IQ hunt log, AR8030 sample-tap hypothesis and the `iqprobe` experiment |
 | `receive-path.md` | RX path RF→demod→ISR→ICC; SPI readback sequence; corrects the `0x6068` inventory's `+0x800` address shift and the "SPI write-only" claim |
 | `vtx-root.md` | 1S VTX V2 update/root paths, clean-system injection, SD preparation |
 | `webui.md` | browser mod menu, routes, musl `stat` workaround, security |
