@@ -326,3 +326,58 @@ Remaining places a tap could live, in order of cost:
    names.
 2. **The AR8003/AR8003S over SPI** (`read_rf_reg`): single-byte readbacks only,
    [S] about 100 k/s at best. Enough for a coarse spectrum, not for video.
+
+### Static scan: every MMIO block the RTOS touches (2026-12-07)
+
+`tools/rtos_mmio_map.py work/a7_rtos.bin work/dtb0.dtb` lists every
+`movw`/`movt` constant, every lone `movt` base and the register offsets
+reached through it (following `ldr`/`str`/`ldrh`/`add` on the same base
+register), groups them per page, and marks pages the DTB does not name.
+`--block <addr>` lists each register with the (approximate) function names
+from `a7_rtos-idents.tsv`. Inputs are from the official 39.44.18 OTA
+(`cf503213…`); the RTOS payload MD5 matches the one above
+(`92dfa07d…`).
+
+- **[C] The baseband block: 438 code sites, 147 distinct registers**, all in
+  `0x60680000`–`0x606807ff` plus the SPI controller at `0x60681000`
+  (`0x008`/`0x010`/`0x014`–`0x01c`/`0x028`/`0x060`). Nothing above
+  `0x7ff`, consistent with the mirror found on hardware. The linear scan
+  in `receive-path.md` missed most of these because it only saw direct
+  constants.
+- **[C] One undocumented radio-side block: `0x60640000`, packet buffers.**
+  Byte-copy helpers at `0x8a078160`–`0x8a078214` write to `0x60644001+`
+  and read from `0x60648001+`; `0x8a0781d0` returns `0x60648000`. Callers:
+  `slave_fill_br_pkt`, `mlme_ap_dispose_br_data_pkt`,
+  `mlme_ap_proc_br_pre_tx`, `mlme_sta_proc_set_mac_add_temp` (TX side,
+  `0x60644000`) and `freq_sweep_isr`, which copies an up-to-2047-byte
+  received packet out of `0x60648000` while searching. **[I]** TX/RX
+  broadcast-packet SRAM: decoded bytes, not samples.
+- **[C] `0x60684c2c` is a false positive**: `0x4c2c` (19500) is a divisor
+  in `phy_power_update_pwr_ctl` (`0x8a07d4b4`); the code writes BB
+  `0x0f8`/`0x0d4`.
+- **[C] "Golden mode" (`ar_bb_goden_mode_open`, `0x8a08db58`) is not a
+  capture mode.** Enable writes BB `0x040 = 0x35767976`,
+  `0x060 = 0x66006644`, `0x0b8 = 0x3001023b`, `0x0bc = 0x786f`, RF register
+  `0x66 = 0x15` on SPI device 5, and pulses bit 0 of BB `0x000` with the top
+  byte `0x7f` (disable: `0xff`). **[I]** A fixed factory link-test setup.
+- **[C] `capture` / `slave_capture` / `capture_ok`** are the slave's
+  acquisition of the master's frame timing, not a sample capture.
+- **[C] Every other undocumented page in `0x40000000`–`0x6fffffff` with
+  real register traffic belongs to camera/display/video code**: ISP
+  (`0x64800000`, `0x64a00000`), MIPI RX (`0x645d0000`), HDMI RX
+  (`0x645e0000`), Wave5 VPU (`0x62400000`), VIF/DVP (`0x42f00000`), CEVA
+  image pipeline (`0x42700000`), GPIO glue (`0x40080000`).
+
+**Verdict [I, strong]:** the AR9201 has no CPU-visible place where the
+AR8003's I/Q samples land. The radio-side MMIO is the 2 KiB baseband
+register block, the SPI controller to the AR8003s, and TX/RX packet SRAM
+for decoded broadcast data. The baseband block was swept on hardware
+with the receiver running and holds no sample tap. Raw I/Q on the V1
+would need vendor documentation of a test mux, or a hardware tap on the
+AR8003-to-AR9201 I/Q interface.
+
+What the radio *does* expose to software: per-chain power/energy words
+(`0x598`, `0x650`/`0x658`, `0x760`–`0x79c`), AGC state (`0x408`–`0x410`),
+SNR/LDPC statistics, and the frequency-sweep machinery (`bb_fs_restart`,
+`freq_sweep_isr`, `BB_SweepSkyEnergy`). That is enough for a coarse
+per-channel energy scanner, not for I/Q.

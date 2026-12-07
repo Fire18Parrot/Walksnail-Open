@@ -40,6 +40,7 @@ Supporting host tooling lives in `tools/`:
 | `tools/armdis.py` | ARM/Thumb disassembler for ELF or raw images |
 | `tools/rtosmap.py` | Map RTOS string names to code references and function starts |
 | `tools/rtos_names.py` | Dump the full RTOS name/reference table |
+| `tools/rtos_mmio_map.py` | Every MMIO page the RTOS touches (movw/movt + followed offsets), DTB-named or not; `--block` lists registers with function names |
 | `tools/patch-kernel-root.py` | Patch the root md5crypt hash in an Artosyn uImage kernel (nested LZ4 literals), recompute uImage CRCs, and deep-verify the decoded initramfs passwd |
 
 Raw work products (not committed) are under `work/`: extracted partitions,
