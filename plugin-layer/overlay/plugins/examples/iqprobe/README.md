@@ -121,3 +121,57 @@ Host test (native build, fake register file, no device):
 ```sh
 tools/iqprobe-test.sh
 ```
+
+---
+
+# iqflip — controlled register-write experiment (separate binary)
+
+`iqprobe` only reads, and found no sample tap. `iqflip` is the next step and
+the opposite: it **writes** baseband registers, one undocumented bit at a
+time, looking for a hidden mode that routes raw samples to a buffer the CPU
+can read (the way the AR8003's tap exists but is unused). It is a separate
+binary so `iqprobe`'s read-only guarantee is never in doubt.
+
+**This can change what the radio emits. Only run it with the antenna ports on
+a dummy load or in a shielded setup, and never near other receivers.** The
+tool refuses to write unless `--i-have-rf-containment` is given.
+
+## Fences
+
+- Writes **only** words 0x60680000–0x606807ff (the real 2 KiB block; the SPI
+  controller and everything else are not writable).
+- Writes **only** words whose tier in `flip-allow.tsv` is in `--tiers`. A
+  `deny` word — any register a transmit, power, FEM, LNA, RF-chip, reset or
+  DMA-base function touches — is never written. The list is generated from the
+  RTOS image by `tools/iqprobe_allowlist.py` (rx=9, other=18, unref=377,
+  deny=108 on 39.44.18).
+- Every write is **journalled to the SD card before the write and restored
+  immediately after** the observation window. If a flip hangs the goggles,
+  power-cycle and run `iqflip restore` (or start the plugin with
+  `IQPROBE_MODE=restore`) to replay the journal and undo the latched value.
+
+## Use
+
+```sh
+iqflip plan                              # show the allowlist, write nothing
+iqflip run --tiers unref --i-have-rf-containment     # safest first pass
+iqflip run --tiers unref,other --i-have-rf-containment
+iqflip run --only 0x60680278 --set-bits 0x20 --i-have-rf-containment
+iqflip restore                           # undo a left-over write after a hang
+```
+
+For each flip it watches the three DDR buffers (0x30140000 / 0x30170000 /
+0x301b0000), the RX packet SRAM (0x60648000) and every baseband register, and
+logs a `HIT` when one starts changing far above the ~1 kHz status cadence.
+Results go to `/record/iqprobe/flip.log`. Follow up a hit with
+`iqprobe capture <addr>` (or a DDR dump) to confirm it looks like I/Q.
+
+Run from the plugin by setting in `/record/iqprobe/iqprobe.env`:
+
+```sh
+IQPROBE_MODE=flip            # default is sweep
+IQPROBE_TIERS=unref          # unref | unref,other | unref,other,rx
+IQPROBE_RF_CONTAINED=1        # you confirm dummy-load / shielded; required
+```
+
+Host test (native, fake hidden-mux bit, no device): `tools/iqflip-test.sh`.

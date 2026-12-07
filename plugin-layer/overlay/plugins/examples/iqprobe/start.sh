@@ -30,6 +30,20 @@ WIDTH=${IQPROBE_WIDTH:-32}
 TAG=${IQPROBE_TAG:-run1}
 OUT=${IQPROBE_OUT:-/record/iqprobe/sweep-${FROM#0x}-${TO#0x}-$TAG.tsv}
 
+MODE=${IQPROBE_MODE:-sweep}
+if [ "$MODE" = "restore" ]; then
+    exec "$DIR/bin/iqflip" restore
+fi
+if [ "$MODE" = "flip" ]; then
+    mkdir -p /record/iqprobe || { echo "[iqprobe] cannot create /record/iqprobe"; exit 1; }
+    if [ "${IQPROBE_RF_CONTAINED:-0}" != "1" ]; then
+        echo "[iqflip] set IQPROBE_RF_CONTAINED=1 only with a dummy load / shielded setup"
+        exit 2
+    fi
+    echo "[iqflip] run tiers=${IQPROBE_TIERS:-unref}"
+    exec "$DIR/bin/iqflip" run --tiers "${IQPROBE_TIERS:-unref}" --i-have-rf-containment
+fi
+
 mkdir -p "$(dirname "$OUT")" || { echo "[iqprobe] cannot create $(dirname "$OUT")"; exit 1; }
 echo "[iqprobe] sweep $FROM..$TO reads=$READS width=$WIDTH -> $OUT"
 "$DIR/bin/iqprobe" sweep --from "$FROM" --to "$TO" --reads "$READS" \

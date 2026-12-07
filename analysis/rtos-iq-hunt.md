@@ -391,3 +391,40 @@ through it, the only ones that touch `+0x8e` are the CLI handlers in the
 `0x8a04e9xx`–`0x8a04eaxx` region (toggle and print). No literal-pool copy of
 the base and no getter returning it exist. **[I]** The flag is a dead debug
 switch: no SRAM or sample dump is behind it.
+
+### Write experiment: `iqflip` (2026-12-07, host-tested only)
+
+With every read-only and static avenue exhausted, the only remaining way to
+test for a hidden sample path is to set undocumented baseband bits and watch
+for a buffer that starts filling at sample rate. `iqflip`
+(`plugin-layer/overlay/plugins/examples/iqprobe/src/iqflip.c`) does this under
+fences:
+
+- **Allowlist.** `tools/iqprobe_allowlist.py` classifies every 32-bit word of
+  the block from the RTOS image: `deny` (touched by any TX/power/FEM/LNA/RF/
+  reset/DMA-base function, or on a fixed denylist: `0x000`, `0x01c`, `0x0c0`,
+  `0x308`, `0x340`, `0x344`, `0x4e4`), `rx`, `other`, `unref`. On 39.44.18:
+  rx=9, other=18, unref=377, **deny=108**. `iqflip` never writes a `deny`
+  word, and only writes tiers named in `--tiers`.
+- **Scope.** Writable mapping is `0x60680000`–`0x606807ff` only.
+- **Reversibility.** Each write is journalled to the SD card (orig value,
+  fsync) before the write and restored right after a short dwell; `iqflip
+  restore` replays the journal after a hang. OTP is never touched (the RTOS
+  has no OTP write path; `rf-reassessment`/`rtos-iq-hunt` calibration notes).
+- **RF containment.** Refuses to write without `--i-have-rf-containment`,
+  because an unknown bit could change what the radio emits. Intended use is a
+  dummy load or shielded setup.
+- **Observation.** After each flip it watches the three DDR buffers
+  (`0x30140000`/`0x30170000`/`0x301b0000`), the RX SRAM (`0x60648000`) and
+  every BB register, and flags any that change far above the ~1 kHz status
+  cadence. A hit is characterised with `iqprobe capture`.
+
+Host test `tools/iqflip-test.sh` verifies the refusal without the flag, the
+deny-tier refusal, detection of a synthetic mux bit, full restore (block hash
+unchanged, journal cleared) and journal replay.
+
+**Not yet run on hardware.** Prior probability of a hidden mux is low
+(~16 k candidate single bits; combination-gated muxes would be missed; no
+evidence one exists on the AR8003/AR9201). The payoff if a hit lands: samples
+in a DDR buffer, which the A7 cores plus the imaging DSP could demodulate with
+a port of the AnalogAscention pipeline.
