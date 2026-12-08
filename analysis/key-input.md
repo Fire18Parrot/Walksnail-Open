@@ -124,3 +124,25 @@ A BACK long-press (`7/1`) opens the menu. The service also emits trailing
 opening, and for 1.5 s after closing. Slow work (16 MB snapshot/draw) must stay
 out of the key-drain loop or loopback duplicates slip past the dedupe window
 and close the menu immediately.
+
+
+## Swallowing keys: keyshim (added)
+
+Passive sniffing leaves the stock UI reacting to every press. Options checked:
+
+| Option | Verdict |
+|---|---|
+| netfilter / tc drop on `lo` | no netfilter or tc modules in the 4.9 goggles tree (`work/fs/userapp/mod`, `shell`); not available **[C]** for shipped modules, kernel config not verified |
+| take over UDP 6222 | `GlassesUI` owns it, and a killed UI leaves it bound in D-state |
+| fd injection into `GlassesUI` | `pidfd_getfd` needs kernel 5.6; 4.9.38 here **[C]** |
+| restart `fpv_grd_service` live | unsafe, UI/RPC coupling |
+| `LD_PRELOAD` on the sender | works: `fpv_grd_service` is dynamic glibc armhf and imports `sendto`, `send`, `connect` **[C]** |
+
+`plugins/keyshim` wraps `sendto()`/`send()` in `fpv_grd_service`, mirrors key
+datagrams to `127.0.0.1:6223` (`40 key flag grabbed`) and swallows them while
+`/tmp/keygrab` names a live PID. It is activated by a one-line `run.sh` change
+(`LD_PRELOAD=` on the `fpv_grd_service` start line) and applies from the next
+boot. **[I]** that key delivery goes only through those two calls: the import
+table says so, but it is not verified on hardware. **[I]** `fpv_glass_handle_key_event`
+may also act on RECORD inside the service regardless of the UDP packet, so the
+shim cannot suppress that action.
