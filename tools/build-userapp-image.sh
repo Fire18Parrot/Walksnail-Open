@@ -12,7 +12,8 @@
 #
 # The script extracts userapp0.img from the OTA, extracts the JFFS2 tree,
 # overlays plugin-layer/overlay/plugins, inserts the pluginctl boot hook into
-# shell/run.sh, and calls tools/mk-userapp-jffs2.sh.
+# shell/run.sh, preloads the keyshim into fpv_grd_service, and calls
+# tools/mk-userapp-jffs2.sh.
 
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -78,6 +79,9 @@ else:
     open(p, "w").write(s)
     print("hook inserted before the main exit")
 PY
+
+echo "--- enabling the keyshim preload for fpv_grd_service ---"
+sh "$ROOT/plugin-layer/overlay/plugins/keyshim/patch-runsh.sh" "$BUILD/tree/shell/run.sh"
 
 echo "--- building the padded JFFS2 ---"
 MKFS_JFFS2="$MKFS" "$ROOT/tools/mk-userapp-jffs2.sh" "$BUILD/tree" "$OUT"

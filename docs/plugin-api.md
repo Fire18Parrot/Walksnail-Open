@@ -68,6 +68,7 @@ Shipped examples:
 | `modmenu` | hold BACK for an on-screen plugin/file/script menu; passively sniffs the keypad UDP packets, draws over the live UI |
 | `webui` | browser UI over USB: plugin control, file browser, script runner, logs |
 | `iqprobe` | read-only `/dev/mem` sweep of the unexplored baseband pages for an I/Q sample-tap register, plus a timestamped capture mode (host-tested only) |
+| `doom` | Doom (doomgeneric) on the goggles' screen with the glass keys; needs your own WAD in `/record/doom/` |
 
 ---
 
@@ -383,3 +384,16 @@ Plugin code should be small. Put media and logs that can grow on `/record`
 6. `pluginctl status <id>` — `waiting` means `depends`/`wait_for`, not a crash.
 7. On the host: `tools/plugin-test.sh --long` runs the whole lifecycle in a
    throwaway directory.
+
+
+---
+
+## Key grab (keyshim)
+
+Plugins that draw over the UI and want the glass keys for themselves (modmenu,
+doom) take a **key grab**: write your PID to `/tmp/keygrab`. While that process
+is alive, the `keyshim` preload inside `fpv_grd_service` swallows key packets so
+`GlassesUI` never sees them; delete the file to release. Keys are read from the
+mirror port `127.0.0.1:6223` (UDP, `40 <key> <flag> <grabbed>`). The shim is
+enabled by patching `run.sh` and needs one reboot; see
+[`plugin-layer/overlay/plugins/keyshim/README.md`](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/plugin-layer/overlay/plugins/keyshim/README.md).

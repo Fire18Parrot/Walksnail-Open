@@ -27,6 +27,11 @@ FPV reception is one possible feature, not the only one.
   See [`docs/modmenu.md`](docs/modmenu.md).
 - Browser mod menu (`webui` plugin) over the USB/RNDIS link; see
   [`docs/webui.md`](docs/webui.md).
+- `keyshim` preload: while the mod menu or a game is open, key presses no longer
+  reach the stock `GlassesUI` (active after one reboot); see
+  [`plugin-layer/overlay/plugins/keyshim/README.md`](plugin-layer/overlay/plugins/keyshim/README.md).
+- `doom` plugin: Doom on the goggles' screen with the glass keys (bring your own
+  WAD); see [`plugin-layer/overlay/plugins/examples/doom/README.md`](plugin-layer/overlay/plugins/examples/doom/README.md).
 - One-time flash procedure documented in `flash/README.md`.
 
 ## Recent discoveries

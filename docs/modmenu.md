@@ -37,6 +37,12 @@ every few seconds, which shows as a brief flicker.
 The three buffers are snapshotted when the menu opens and restored when it
 closes.
 
+**Stock UI and the keys.** With the `keyshim` preload active (installed, then
+one reboot), the menu takes a key grab while open, so `GlassesUI` does not see
+the presses: no stock menu opens underneath. The grab is tied to the daemon's
+PID and lapses on its own if the daemon dies. Before the reboot, the menu falls
+back to sniffing and the stock UI also reacts to the keys.
+
 **Do not restart `GlassesUI` manually.** Its display threads can get stuck in
 D-state and keep port 6222 bound, which makes the next UI lose all stock keys
 until a power cycle.

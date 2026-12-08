@@ -13,4 +13,5 @@ header_pages:
   - hardware.md
   - plugin-api.md
   - modmenu.md
+  - doom.md
   - webui.md

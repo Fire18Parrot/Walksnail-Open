@@ -31,6 +31,19 @@ if ! grep -q 'pluginctl boot' /local/shell/run.sh 2>/dev/null; then
     echo "added plugin hook to /local/shell/run.sh"
 fi
 
+# keyshim: lets modmenu/doom swallow key presses so GlassesUI ignores them
+# while they are in use. Needs a reboot because fpv_grd_service is not
+# restarted live; until then the menus still work, but the stock UI also
+# reacts to the keys.
+if [ -f /local/plugins/keyshim/patch-runsh.sh ]; then
+    chmod 755 /local/plugins/keyshim/patch-runsh.sh
+    if ! grep -q 'libkeyshim.so' /local/shell/run.sh 2>/dev/null; then
+        cp -f /local/shell/run.sh /local/shell/run.sh.keyshim.bak
+    fi
+    sh /local/plugins/keyshim/patch-runsh.sh /local/shell/run.sh || \
+        echo "warning: keyshim not enabled; menus work but the stock UI also sees the keys"
+fi
+
 for p in modmenu webui; do
     if [ -d "/local/plugins/examples/$p" ]; then
         /local/plugins/pluginctl install "/local/plugins/examples/$p" --enable || \
@@ -47,4 +60,5 @@ sleep 1
 
 echo
 echo "modmenu should be running. Hold BACK ~1-2 s (long-press) to open it."
+echo "Reboot once so the key shim is active (stops the stock UI reacting to menu/game keys)."
 echo "log: /local/log/plugins/modmenu.log"

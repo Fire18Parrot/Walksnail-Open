@@ -69,6 +69,8 @@
 
 #define KEY_MAGIC 0x40
 #define KEY_UDP_PORT 6222
+#define KEY_MIRROR_PORT 6223   /* keyshim mirror (see plugins/keyshim) */
+#define GRAB_FILE "/tmp/keygrab"
 
 #define MAX_ENTRIES 512
 #define NAME_MAX_UI 220
@@ -81,8 +83,53 @@ static uint64_t back_grace_until = 0;
 static unsigned char *saved_fb = NULL;
 static size_t saved_len = 0;
 
+/*
+ * Key grab: while /tmp/keygrab holds our PID, the keyshim preload inside
+ * fpv_grd_service swallows key packets instead of sending them to GlassesUI.
+ * The shim also checks /proc/<pid>, so a crash cannot leave the UI keyless.
+ * Without the shim loaded (before the next boot) this is a harmless no-op.
+ */
+static int grab_on = 0;
+static uint64_t grab_release_at = 0;
+
+static void grab_set(void)
+{
+    FILE *f = fopen(GRAB_FILE, "w");
+    if (f) {
+        fprintf(f, "%d\n", (int)getpid());
+        fclose(f);
+        grab_on = 1;
+    }
+    grab_release_at = 0;
+}
+
+static void grab_clear(void)
+{
+    if (grab_on)
+        unlink(GRAB_FILE);
+    grab_on = 0;
+    grab_release_at = 0;
+}
+
+/* True when some other live process (e.g. doom) owns the key grab. */
+static int other_grab_active(void)
+{
+    FILE *f = fopen(GRAB_FILE, "r");
+    if (!f)
+        return 0;
+    int pid = 0;
+    int ok = fscanf(f, "%d", &pid) == 1;
+    fclose(f);
+    if (!ok || pid <= 1 || pid == (int)getpid())
+        return 0;
+    char path[32];
+    snprintf(path, sizeof(path), "/proc/%d", pid);
+    return access(path, F_OK) == 0;
+}
+
 static void unlink_pidfiles(void)
 {
+    grab_clear();
     unlink("/tmp/modmenu.ui_pid");
     unlink("/tmp/modmenu.pid");
 }
@@ -182,14 +229,40 @@ static void draw_text_clip(struct canvas *c, int x, int y, const char *s, int sc
 /* ---------------------------------------------------------------- keys */
 
 static int key_fd = -1;
+static int shim_fd = -1;     /* keyshim mirror socket (127.0.0.1:6223) */
+static int shim_seen = 0;    /* shim delivered at least one key: stop sniffing */
 static int last_key = -1, last_flag = -1;
 static uint64_t last_key_ms;
 
+static void shim_open(void)
+{
+    int s = socket(AF_INET, SOCK_DGRAM, 0);
+    if (s < 0)
+        return;
+    int one = 1;
+    setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+    struct sockaddr_in a;
+    memset(&a, 0, sizeof(a));
+    a.sin_family = AF_INET;
+    a.sin_port = htons(KEY_MIRROR_PORT);
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (bind(s, (struct sockaddr *)&a, sizeof(a)) < 0) {
+        close(s);
+        return;
+    }
+    int fl = fcntl(s, F_GETFL, 0);
+    if (fl >= 0)
+        fcntl(s, F_SETFL, fl | O_NONBLOCK);
+    shim_fd = s;
+}
+
 static int key_open(void)
 {
+    shim_open();
+
     int s = socket(AF_PACKET, SOCK_RAW, htons(ETH_P_ALL));
     if (s < 0)
-        return -1;
+        return shim_fd >= 0 ? 0 : -1;
 
     struct sockaddr_ll sa;
     memset(&sa, 0, sizeof(sa));
@@ -234,14 +307,41 @@ static int key_open(void)
  */
 static int key_poll(int *key, int *flag)
 {
-    if (key_fd < 0)
+    if (key_fd < 0 && shim_fd < 0)
         return 0;
 
     for (;;) {
         unsigned char buf[2048];
-        ssize_t n = recv(key_fd, buf, sizeof(buf), 0);
+        ssize_t n;
+
+        /* Preferred source: the keyshim mirror (40 key flag grabbed). */
+        if (shim_fd >= 0) {
+            n = recv(shim_fd, buf, sizeof(buf), 0);
+            if (n > 0) {
+                if (n < 3 || buf[0] != KEY_MAGIC)
+                    continue;
+                shim_seen = 1;
+                int k = buf[1], f = buf[2];
+                uint64_t t = now_ms();
+                if (k == last_key && f == last_flag && t - last_key_ms < 60)
+                    continue;
+                last_key = k;
+                last_flag = f;
+                last_key_ms = t;
+                *key = k;
+                *flag = f;
+                return 1;
+            }
+        }
+
+        /* Fallback: passive loopback sniff (stock UI still sees the keys). */
+        if (key_fd < 0)
+            return 0;
+        n = recv(key_fd, buf, sizeof(buf), 0);
         if (n <= 0)
             return 0;
+        if (shim_seen)
+            continue;           /* shim is live: drain and ignore the sniff copy */
         if (n < 14 + 20 + 8 + 3)
             continue;
         if (((buf[12] << 8) | buf[13]) != 0x0800 || buf[14 + 9] != 17)
@@ -824,6 +924,7 @@ static void open_menu(void)
     app.top = 0;
     menu_open = 1;
     need_snapshot = 1;
+    grab_set();
     fprintf(stderr, "modmenu: open\n");
 }
 
@@ -902,6 +1003,15 @@ int main(int argc, char **argv)
 
     while (running) {
         int k, f;
+
+        /* Release the key grab shortly after the menu closes, so the trailing
+         * packets of the closing BACK press do not reach the stock UI. */
+        if (!menu_open && grab_on) {
+            if (!grab_release_at)
+                grab_release_at = now_ms() + 500;
+            else if (now_ms() >= grab_release_at)
+                grab_clear();
+        }
         while (key_poll(&k, &f)) {
             if (!menu_open) {
                 fprintf(stderr, "modmenu: closed ev %d/%d t=%llu\n",
@@ -910,7 +1020,8 @@ int main(int argc, char **argv)
                     running = 0;
                     break;
                 }
-                if (k == KEY_BACK && f == 1 && now_ms() >= back_grace_until) {
+                if (k == KEY_BACK && f == 1 && now_ms() >= back_grace_until &&
+                    !other_grab_active()) {
                     open_menu();
                     back_grace_until = now_ms() + 2000;
                     last_key = now_ms();
