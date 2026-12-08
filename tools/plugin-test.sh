@@ -78,6 +78,26 @@ ctl logs recordwatch 20 | grep -q 'new .*walksnail-open-test.mp4' \
 ctl stop recordwatch >/dev/null || fail "stop recordwatch"
 ok "recordwatch"
 
+# SD loose-script loader: opt-in, runs once per content hash.
+mkdir -p "$TMP/sd/scripts"
+cat > "$TMP/sd/scripts/mod.sh" <<EOF
+#!/bin/sh
+echo ran >> "$TMP/sd-script-ran"
+EOF
+# without the ENABLE marker, nothing runs
+SD_PLUGIN_DIR="$TMP/sd" SD_SCRIPT_DIR="$TMP/sd/scripts" ctl scan-sd >/dev/null \
+    || fail "scan-sd (gated)"
+[ ! -f "$TMP/sd-script-ran" ] || fail "sd script ran without ENABLE marker"
+# with the marker, it runs exactly once even across repeated scans
+: > "$TMP/sd/scripts/ENABLE"
+SD_PLUGIN_DIR="$TMP/sd" SD_SCRIPT_DIR="$TMP/sd/scripts" ctl scan-sd >/dev/null \
+    || fail "scan-sd (enabled)"
+SD_PLUGIN_DIR="$TMP/sd" SD_SCRIPT_DIR="$TMP/sd/scripts" ctl scan-sd >/dev/null \
+    || fail "scan-sd (rescan)"
+[ -f "$TMP/sd-script-ran" ] || fail "sd script did not run with ENABLE marker"
+[ "$(wc -l < "$TMP/sd-script-ran")" -eq 1 ] || fail "sd script ran more than once"
+ok "sd script loader"
+
 ctl install plugins/examples/bootreport --enable >/dev/null || fail "install bootreport"
 ctl start bootreport >/dev/null || fail "start bootreport"
 sleep 2

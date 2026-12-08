@@ -25,6 +25,7 @@ plugin_resolve() {
 : "${RUN_DIR:=$PLUGIN_ROOT/run/plugins}"
 : "${LOG_DIR:=$PLUGIN_ROOT/log/plugins}"
 : "${SD_PLUGIN_DIR:=/record/plugins}"
+: "${SD_SCRIPT_DIR:=$SD_PLUGIN_DIR/scripts}"
 : "${SUPERVISOR_INTERVAL:=5}"
 : "${SD_SCAN_INTERVAL:=60}"
 
@@ -428,6 +429,40 @@ plugin_scan_sd() {
         else
             plugin_log_msg "sideload: failed $_name"
         fi
+    done
+    plugin_scan_sd_scripts
+}
+
+# Run loose scripts dropped on the SD card as root. Each *.sh in
+# $SD_SCRIPT_DIR is run once per content (sha256), tracked by a marker, so a
+# re-inserted card does not re-run an unchanged script. This auto-run is
+# opt-in: it does nothing unless an "ENABLE" marker file sits next to the
+# scripts (or PLUGIN_SD_SCRIPTS=1 is set), so an arbitrary card cannot execute
+# code as root just by being inserted. Scripts run with the same PLUGIN_*
+# environment a plugin gets (PLUGIN_SD, PLUGIN_BOARD_VER, etc.).
+plugin_scan_sd_scripts() {
+    [ -d "$SD_SCRIPT_DIR" ] || return 0
+    if [ "${PLUGIN_SD_SCRIPTS:-0}" != 1 ] && [ ! -f "$SD_SCRIPT_DIR/ENABLE" ]; then
+        return 0
+    fi
+    for _s in "$SD_SCRIPT_DIR"/*.sh; do
+        [ -f "$_s" ] || continue
+        _h=$(sha256sum "$_s" 2>/dev/null | cut -d' ' -f1)
+        [ -n "$_h" ] || continue
+        _name=$(basename "$_s")
+        _marker=$STATE_DIR/.sdscript.$(printf '%s' "$_name" | tr -c 'A-Za-z0-9._-' '_')
+        if [ -f "$_marker" ] && [ "$(cat "$_marker" 2>/dev/null)" = "$_h" ]; then
+            continue
+        fi
+        plugin_log_msg "sdscript: running $_name"
+        PLUGIN_SD=${PLUGIN_SD:-/record} \
+        PLUGIN_SD_SCRIPT_DIR=$SD_SCRIPT_DIR \
+        PLUGIN_BOARD_VER=${PLUGIN_BOARD_VER:-} \
+        PLUGIN_HW_VER=${PLUGIN_HW_VER:-} \
+            sh "$_s" >> "$LOG_DIR/sdscript.$_name.log" 2>&1
+        _rc=$?
+        printf '%s\n' "$_h" > "$_marker"
+        plugin_log_msg "sdscript: $_name exited rc=$_rc"
     done
 }
 

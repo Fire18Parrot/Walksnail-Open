@@ -83,6 +83,23 @@ directory.  At boot (and every 60 seconds) the supervisor installs new
 archives.  A plugin with `autostart=1` is enabled automatically unless it was
 explicitly disabled.  Archives already installed (same sha256) are skipped.
 
+Run loose scripts from an SD card
+---------------------------------
+
+Besides packaged plugins, the scanner can run plain scripts dropped on the
+card, as root, once each:
+
+  /record/plugins/scripts/ENABLE      <- required opt-in marker (any content)
+  /record/plugins/scripts/mything.sh
+
+Each `*.sh` in /record/plugins/scripts/ runs once per content (sha256), at
+boot and on `pluginctl scan-sd`; edit the file (new hash) to make it run
+again.  This is OFF unless the `ENABLE` marker is present (or the environment
+sets `PLUGIN_SD_SCRIPTS=1`), so inserting a foreign card does not execute
+anyone's code as root.  Scripts get the same PLUGIN_* environment a plugin
+gets (PLUGIN_SD, PLUGIN_BOARD_VER, ...); output goes to
+log/plugins/sdscript.<name>.log.
+
 Sideload over USB networking
 ----------------------------
 
