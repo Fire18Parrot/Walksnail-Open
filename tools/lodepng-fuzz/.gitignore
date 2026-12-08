@@ -1,0 +1,5 @@
+src/
+corpus/
+*.log
+lodepng_decode_fuzzer
+png-*
