@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Run an SDK-patched RTOS image's hooks under unicorn, without hardware.
 
-  emu.py patched.img test.py
+  emu.py patched.img test.py                 boot-time patch (rtospatch.py output)
+  emu.py --live stock.img patch.elf test.py  live patch: segments written, sdk_live_init run
 
 The test script gets an `emu` object:
   emu.enter(addr, frame=None)   run from a hooked instruction (fake caller frame for the
@@ -13,6 +14,8 @@ The test script gets an `emu` object:
   emu.bb_reader = fn(addr)->u32 value source for baseband reads (default: address)
   emu.log                       log_printf calls (fmt string, args)
   emu.check(cond, msg)          assertion that prints PASS/FAIL
+  emu.cli(line)                 live mode: run a registered shell command, return its result
+  emu.commands                  live mode: {name: definition address} registered by the patch
 Firmware services are stubbed: osTimerNew/Start/Stop, malloc, log_printf, bb_read32/bb_write32,
 rf_read. Unknown firmware calls run for real (they may touch MMIO, which reads 0).
 """
@@ -22,7 +25,9 @@ from unicorn.arm_const import *
 
 HDR = 0x40
 SYM = {'osTimerNew': 0x8a005f8c, 'osTimerStart': 0x8a0060b0, 'osTimerStop': 0x8a006124, 'malloc': 0x8a0050c4,
-       'log_printf': 0x8a0180a0, 'bb_read32': 0x8a1af6e0, 'bb_write32': 0x8a1af6e8, 'rf_read': 0x8a07e790}
+       'log_printf': 0x8a0180a0, 'bb_read32': 0x8a1af6e0, 'bb_write32': 0x8a1af6e8, 'rf_read': 0x8a07e790,
+       'FreeRTOS_CLIRegisterCommand': 0x8a00bb04, 'cli_unregister_command': 0x8a00bba8, 'free': 0x8a00522c,
+       'vPortEnterCritical': 0x8a00467c, 'vPortExitCritical': 0x8a004720}
 R = [UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3]
 
 
@@ -38,6 +43,7 @@ class Emu:
         u.mem_map(0x8a500000, 0x5b00000)                        # RTOS data/heap/reserved DDR
         u.mem_map(0x60600000, 0x100000)                         # radio MMIO
         u.mem_map(0x7f000000, 0x100000)                         # test stacks
+        u.mem_map(0x88700000, 0x100000)                         # live-patch window (VA of PA 0x8e700000)
         self.timers, self.log, self.bb_writes, self.heap, self.fails = [], [], [], 0x8d000000, 0
         self.bb_reader = lambda a: a & 0xffffffff
         self.rf_reader = lambda cs, reg: (cs * 16 + reg) & 0xff
@@ -45,7 +51,9 @@ class Emu:
         u.hook_add(UC_HOOK_MEM_READ, self._mmio_rd, begin=0x60600000, end=0x606fffff)
         u.hook_add(UC_HOOK_MEM_WRITE, self._mmio_wr, begin=0x60600000, end=0x606fffff)
         u.hook_add(UC_HOOK_CODE, self._sysreg, begin=0x8a380000, end=0x8a3fffff)
+        u.hook_add(UC_HOOK_CODE, self._sysreg, begin=0x88700000, end=0x887fffff)
         self.cnt = 0
+        self.unregistered, self.freed = [], []
 
     # ---- stubs ----
     def _ret(self, v):
@@ -59,6 +67,12 @@ class Emu:
         elif addr == SYM['log_printf']: self.log.append((self.cstr(a[1]), a[2:])); self._ret(0)
         elif addr == SYM['bb_read32']: self._ret(self.bb_reader(a[0]))
         elif addr == SYM['bb_write32']: self.bb_writes.append((a[0], a[1])); self._ret(0)
+        elif addr == SYM['FreeRTOS_CLIRegisterCommand']:       # append a node like the firmware does
+            node = self.heap; self.heap += 8; self.wr32(node, a[0]); self.wr32(node + 4, 0)
+            tail = self.rd32(0x8a464aa8); self.wr32(tail + 4, node); self.wr32(0x8a464aa8, node); self._ret(1)
+        elif addr in (SYM['vPortEnterCritical'], SYM['vPortExitCritical']): self._ret(0)
+        elif addr == SYM['free']: self.freed.append(a[0]); self._ret(0)
+        elif addr == SYM['cli_unregister_command']: self.unregistered.append(self.cstr(a[0])); self._ret(0)
         elif addr == SYM['rf_read']: u.mem_write(a[2], bytes([self.rf_reader(a[0], a[1])])); self._ret(0)
 
     def _mmio_rd(self, u, acc, addr, size, val, _):
@@ -71,6 +85,7 @@ class Emu:
     def _sysreg(self, u, addr, size, _):                       # mrrc cntvct -> read counter
         w, = struct.unpack('<I', bytes(u.mem_read(addr, 4)))
         if (w & 0x0ff00fff) == 0x0c500f1e:
+            self.cnt += 1                                          # time passes while spinning on the counter too
             rt, rt2 = (w >> 12) & 15, (w >> 16) & 15
             u.reg_write(UC_ARM_REG_R0 + rt, self.cnt * 62 & 0xffffffff); u.reg_write(UC_ARM_REG_R0 + rt2, 0)
             u.reg_write(UC_ARM_REG_PC, addr + 4)
@@ -105,6 +120,37 @@ class Emu:
                    f'callee-saved registers preserved by {addr:#x}')
         return self.u.reg_read(UC_ARM_REG_R0)
 
+    def load_elf(self, elf):
+        from rtospatch import elf_sections
+        _, ph, syms = elf_sections(elf); blob = open(elf, 'rb').read()
+        for typ, off, vaddr, paddr, filesz, *_ in ph:
+            if typ == 1 and filesz: self.u.mem_write(paddr, blob[off:off + filesz])
+        return syms
+
+    def live_load(self, elf):
+        """As rtosload does it: phy_irq_debug (a static definition in the list) runs the init."""
+        SLOT_DEF = 0x8a465748
+        if SLOT_DEF not in self.commands.values():               # the stock list holds it from boot
+            node = self.heap; self.heap += 8; self.wr32(node, SLOT_DEF); self.wr32(node + 4, 0)
+            tail = self.rd32(0x8a464aa8); self.wr32(tail + 4, node); self.wr32(0x8a464aa8, node)
+        syms = self.load_elf(elf); stock = self.rd32(SLOT_DEF + 8)
+        self.wr32(SLOT_DEF + 8, syms['sdk_live_init'])
+        self.cli('phy_irq_debug')
+        self.wr32(SLOT_DEF + 8, stock)
+        return syms
+
+    @property
+    def commands(self):                                        # the firmware's command list, as registered
+        out, n = {}, self.rd32(0x8a464aa4)
+        while n: d = self.rd32(n); out[self.cstr(self.rd32(d))] = d; n = self.rd32(n + 4)
+        return out
+
+    def cli(self, line):
+        name = line.split()[0]; d = self.commands[name]
+        buf, cmd = 0x7f080000, 0x7f081000
+        self.u.mem_write(cmd, line.encode() + b'\0')
+        return self.call(self.rd32(d + 8), buf, 0x400, cmd)
+
     def fire_timers(self, n=1):
         for _ in range(n):
             for fn, typ, arg in list(self.timers): self.call(fn, arg)
@@ -115,7 +161,12 @@ class Emu:
 
 
 if __name__ == '__main__':
-    emu = Emu(sys.argv[1])
-    exec(compile(open(sys.argv[2]).read(), sys.argv[2], 'exec'), {'emu': emu, 'struct': struct})
+    sys.path.insert(0, os.path.dirname(__file__))
+    if sys.argv[1] == '--live':
+        emu = Emu(sys.argv[2]); emu.elf = sys.argv[3]; test = sys.argv[4]
+        emu.live_load(emu.elf)
+    else:
+        emu = Emu(sys.argv[1]); test = sys.argv[2]
+    exec(compile(open(test).read(), test, 'exec'), {'emu': emu, 'struct': struct})
     print('emulator test:', 'OK' if not emu.fails else f'{emu.fails} FAILED')
     sys.exit(1 if emu.fails else 0)
