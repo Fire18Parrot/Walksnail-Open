@@ -15,6 +15,9 @@
  *   iqprobe sweep   [options]          read every word in a range N times,
  *                                      report which ones change and which
  *                                      bits toggle (crash-safe journal)
+ *   iqprobe watch   [options]          round-robin every word for S seconds
+ *                                      (catches registers that only move
+ *                                      while the receive step runs)
  *   iqprobe capture <addr> [options]   tight-loop read of one register into
  *                                      a timestamped binary file
  *
@@ -81,6 +84,10 @@ static void usage(void)
           "                     [--settle-us N] [--out F] [--journal F] [--mem DEV]\n"
           "       iqprobe capture ADDR [--n N] [--width 8|16|32] [--stamp N]\n"
           "                     [--cpu C] [--rt] [--out F] [--mem DEV]\n"
+          "       iqprobe spectrum [--reg A] [--dwell-ms N] [--secs S] [--bits B]\n"
+          "                     [--no-swap] [--state a,b,..] [--out F] [--mem DEV]\n"
+          "       iqprobe watch [--from A] [--to A] [--secs S] [--width 8|16|32]\n"
+          "                     [--skip A|none]... [--out F] [--mem DEV]\n"
           "Read-only. Addresses must lie in 0x60680000-0x60680fff.\n",
           stderr);
     exit(2);
@@ -494,6 +501,263 @@ static int cmd_capture(int argc, char **argv)
     return 0;
 }
 
+/* --------------------------------------------------------------- spectrum */
+/* Read-only RF-energy / power-spectrum sampler.
+ *
+ * The baseband sweep energy-detector result is a CPU-readable word
+ * (default 0x60680528, byte-swapped 24-bit; see analysis/rtos-iq-hunt.md:
+ * BB_SweepSkyEnergy / freq_sweep_isr). This mode samples it in a tight loop
+ * per dwell window and logs power statistics, alongside a snapshot of a few
+ * sweep-state registers so each row can be tagged with the firmware's channel
+ * context. Point the goggles at a known transmitter / let them scan to turn
+ * the time series into a power-vs-frequency spectrum.
+ *
+ * Output: TSV, one row per dwell. Strictly read-only (same fence as sweep).
+ */
+#define SPEC_MAX_STATE 16
+
+static int cmd_spectrum(int argc, char **argv)
+{
+    uint32_t ereg = 0x60680528u;      /* energy word */
+    uint32_t dwell_ms = 10, secs = 10;
+    int swap = 1, bits = 24;
+    const char *out = "/record/iqprobe/spectrum.tsv";
+    uint32_t state[SPEC_MAX_STATE] = { 0x606805d0u, 0x6068037cu, 0x6068017cu, 0x60680440u };
+    int n_state = 4;
+    volatile uint8_t *base;
+    uint32_t emask, off, i;
+    FILE *res;
+    uint64_t t_start;
+
+    for (i = 0; (int)i < argc; i++) {
+        if (!strcmp(argv[i], "--reg") && (int)i + 1 < argc)
+            ereg = parse_u32(argv[++i], "--reg");
+        else if (!strcmp(argv[i], "--dwell-ms") && (int)i + 1 < argc)
+            dwell_ms = parse_u32(argv[++i], "--dwell-ms");
+        else if (!strcmp(argv[i], "--secs") && (int)i + 1 < argc)
+            secs = parse_u32(argv[++i], "--secs");
+        else if (!strcmp(argv[i], "--bits") && (int)i + 1 < argc)
+            bits = (int)parse_u32(argv[++i], "--bits");
+        else if (!strcmp(argv[i], "--no-swap"))
+            swap = 0;
+        else if (!strcmp(argv[i], "--state") && (int)i + 1 < argc) {
+            /* comma list of state registers, replaces defaults */
+            char *s = argv[++i], *tok;
+            n_state = 0;
+            for (tok = strtok(s, ","); tok && n_state < SPEC_MAX_STATE; tok = strtok(NULL, ","))
+                state[n_state++] = parse_u32(tok, "--state");
+        } else if (!strcmp(argv[i], "--out") && (int)i + 1 < argc)
+            out = argv[++i];
+        else if (!strcmp(argv[i], "--mem") && (int)i + 1 < argc)
+            mem_path = argv[++i];
+        else
+            usage();
+    }
+    if (dwell_ms == 0 || secs == 0 || bits < 1 || bits > 32)
+        usage();
+    check_addr(ereg, 32);
+    for (i = 0; (int)i < n_state; i++)
+        check_addr(state[i], 32);
+    emask = bits >= 32 ? 0xffffffffu : ((1u << bits) - 1u);
+
+    res = fopen(out, "w");
+    if (!res)
+        die(out);
+    fprintf(res, "# iqprobe spectrum reg=0x%08x swap=%d bits=%d dwell_ms=%u secs=%u\n",
+            ereg, swap, bits, dwell_ms, secs);
+    fprintf(res, "# e_* are energy stats over the dwell; state regs read once/dwell (raw hex)\n");
+    fprintf(res, "idx\tt_ms\te_mean\te_min\te_max\te_last\tn_upd\tn_rd");
+    for (i = 0; (int)i < n_state; i++)
+        fprintf(res, "\tr_%08x", state[i]);
+    fprintf(res, "\n");
+
+    base = map_block();
+    off = ereg - FENCE_LO;
+    t_start = now_ns();
+
+    {
+        uint32_t row = 0;
+        uint64_t t_end_all = t_start + (uint64_t)secs * 1000000000ull;
+        while (now_ns() < t_end_all) {
+            volatile uint32_t *r = (volatile uint32_t *)(base + off);
+            uint64_t dend = now_ns() + (uint64_t)dwell_ms * 1000000ull;
+            uint64_t sum = 0;
+            uint32_t v, prev, first = 1, mn = 0xffffffffu, mx = 0, last = 0;
+            uint32_t n_rd = 0, n_upd = 0;
+            prev = 0;
+            while (now_ns() < dend) {
+                v = *r;
+                if (swap)
+                    v = __builtin_bswap32(v);
+                v &= emask;
+                if (first) { prev = v; first = 0; }
+                else if (v != prev) { n_upd++; prev = v; }
+                if (v < mn) mn = v;
+                if (v > mx) mx = v;
+                sum += v;
+                last = v;
+                n_rd++;
+            }
+            if (n_rd == 0) { mn = 0; }
+            fprintf(res, "%u\t%llu\t%llu\t%u\t%u\t%u\t%u\t%u",
+                    row,
+                    (unsigned long long)((now_ns() - t_start) / 1000000ull),
+                    (unsigned long long)(n_rd ? sum / n_rd : 0),
+                    mn, mx, last, n_upd, n_rd);
+            for (i = 0; (int)i < n_state; i++)
+                fprintf(res, "\t%08x", rd(base, state[i] - FENCE_LO, 32));
+            fprintf(res, "\n");
+            row++;
+        }
+        fflush(res);
+        if (fsync(fileno(res)) != 0)
+            die("fsync");
+        fclose(res);
+        fprintf(stderr, "iqprobe: spectrum %u rows over %u s -> %s\n", row, secs, out);
+    }
+    return 0;
+}
+
+/* ------------------------------------------------------------------ watch */
+
+/* Round-robin watch: read every word of the range once per pass, for many
+ * seconds, so each word is seen across whole TDD frames instead of one ~1 ms
+ * window (the gap in the first sweeps). A sample tap changes on almost every
+ * pass while the receiver runs (a pass takes ~0.1-0.5 ms, i.e. thousands of
+ * samples); status/AGC words change on few passes. The first pass is
+ * journalled per word so a read that hangs the SoC is named after a
+ * power-cycle and skipped automatically on the next run. */
+#define MAX_WATCH 4096u
+static int cmd_watch(int argc, char **argv)
+{
+    uint32_t from = 0x60680000u, to = 0x60680800u, secs = 20;
+    unsigned width = 16, n, i, k;
+    const char *out = "/record/iqprobe/watch.tsv";
+    char jpath[512] = "";
+    uint32_t skip[64];
+    unsigned nskip = 0, defskip = 1;
+    static uint32_t addr[MAX_WATCH], prev[MAX_WATCH], first[MAX_WATCH], mn[MAX_WATCH],
+        mx[MAX_WATCH], tog[MAX_WATCH], chg[MAX_WATCH], run[MAX_WATCH], maxrun[MAX_WATCH];
+    volatile uint8_t *base;
+    uint64_t t0, tend, passes = 0;
+    uint32_t hung;
+    FILE *res;
+    int jfd;
+
+    for (i = 0; i < (unsigned)argc; i++) {
+        if (!strcmp(argv[i], "--from") && i + 1 < (unsigned)argc)
+            from = parse_u32(argv[++i], "--from");
+        else if (!strcmp(argv[i], "--to") && i + 1 < (unsigned)argc)
+            to = parse_u32(argv[++i], "--to");
+        else if (!strcmp(argv[i], "--secs") && i + 1 < (unsigned)argc)
+            secs = parse_u32(argv[++i], "--secs");
+        else if (!strcmp(argv[i], "--width") && i + 1 < (unsigned)argc)
+            width = parse_u32(argv[++i], "--width");
+        else if (!strcmp(argv[i], "--skip") && i + 1 < (unsigned)argc) {
+            const char *v = argv[++i];
+            if (!strcmp(v, "none"))
+                defskip = 0;
+            else if (nskip < 64)
+                skip[nskip++] = parse_u32(v, "--skip");
+        } else if (!strcmp(argv[i], "--out") && i + 1 < (unsigned)argc)
+            out = argv[++i];
+        else if (!strcmp(argv[i], "--mem") && i + 1 < (unsigned)argc)
+            mem_path = argv[++i];
+        else
+            usage();
+    }
+    check_addr(from, width);
+    if (to <= from || to > FENCE_HI || secs < 1 || secs > 3600) {
+        fprintf(stderr, "iqprobe: bad --to or --secs (1..3600)\n");
+        return 2;
+    }
+    /* Read-to-clear status/IRQ words the RTOS ISRs consume (see
+     * analysis/rtos-iq-hunt.md): skipped unless --skip none. */
+    if (defskip && nskip < 62) {
+        skip[nskip++] = 0x60680000u;
+        skip[nskip++] = 0x60680344u;
+    }
+    snprintf(jpath, sizeof jpath, "%s.cursor", out);
+    hung = journal_cursor(jpath);
+    if (hung >= from && hung < to && nskip < 64) {
+        fprintf(stderr, "iqprobe: 0x%08x hung a previous run; skipping it\n", hung);
+        skip[nskip++] = hung;
+    }
+
+    n = 0;
+    for (uint32_t a = from; a + width / 8 <= to && n < MAX_WATCH; a += width / 8) {
+        int s = 0;
+        for (k = 0; k < nskip; k++)
+            if (a >= (skip[k] & ~3u) && a < (skip[k] & ~3u) + 4)
+                s = 1;
+        if (!s)
+            addr[n++] = a;
+    }
+    jfd = open(jpath, O_WRONLY | O_CREAT, 0644);
+    if (jfd < 0)
+        die(jpath);
+    base = map_block();
+
+    /* first pass: journalled, one word at a time */
+    for (i = 0; i < n; i++) {
+        journal_set(jfd, addr[i]);
+        prev[i] = first[i] = mn[i] = mx[i] = rd(base, addr[i] - FENCE_LO, width);
+    }
+    journal_set(jfd, 0);
+    close(jfd);
+
+    t0 = now_ns();
+    tend = t0 + (uint64_t)secs * 1000000000ull;
+    while (now_ns() < tend) {
+        for (unsigned rep = 0; rep < 64; rep++) {
+            for (i = 0; i < n; i++) {
+                uint32_t v = rd(base, addr[i] - FENCE_LO, width);
+                if (v != prev[i]) {
+                    chg[i]++;
+                    tog[i] |= v ^ prev[i];
+                    if (++run[i] > maxrun[i])
+                        maxrun[i] = run[i];
+                    prev[i] = v;
+                    if (v < mn[i])
+                        mn[i] = v;
+                    if (v > mx[i])
+                        mx[i] = v;
+                } else {
+                    run[i] = 0;
+                }
+            }
+            passes++;
+        }
+    }
+    {
+        double dt = (double)(now_ns() - t0) / 1e9;
+        double pass_us = passes ? dt * 1e6 / (double)passes : 0;
+        res = fopen(out, "w");
+        if (!res)
+            die(out);
+        fprintf(res, "# iqprobe watch from=0x%08x to=0x%08x width=%u secs=%u passes=%llu pass_us=%.1f\n",
+                from, to, width, secs, (unsigned long long)passes, pass_us);
+        fprintf(res, "# addr\tfirst\tmin\tmax\tchanges\tchg_frac\tmax_run\ttoggle\tflag\n");
+        for (i = 0; i < n; i++) {
+            double frac = passes ? (double)chg[i] / (double)passes : 0;
+            /* TAP?: changes on a large share of passes, in long runs, with
+             * many bits toggling -- what a free-running sample register does
+             * while the receiver is on. */
+            const char *flag = (frac > 0.05 && maxrun[i] >= 32 &&
+                                __builtin_popcount(tog[i]) >= 8) ? "TAP?" :
+                               chg[i] ? "slow" : "-";
+            fprintf(res, "%08x\t%08x\t%08x\t%08x\t%u\t%.4f\t%u\t%08x\t%s\n", addr[i],
+                    first[i], mn[i], mx[i], chg[i], frac, maxrun[i], tog[i], flag);
+        }
+        fflush(res);
+        fsync(fileno(res));
+        fclose(res);
+        fprintf(stderr, "iqprobe: watch %u words x %llu passes (%.1f us/pass) -> %s\n", n,
+                (unsigned long long)passes, pass_us, out);
+    }
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2)
@@ -502,6 +766,10 @@ int main(int argc, char **argv)
         return cmd_sweep(argc - 2, argv + 2);
     if (!strcmp(argv[1], "capture"))
         return cmd_capture(argc - 2, argv + 2);
+    if (!strcmp(argv[1], "watch"))
+        return cmd_watch(argc - 2, argv + 2);
+    if (!strcmp(argv[1], "spectrum"))
+        return cmd_spectrum(argc - 2, argv + 2);
     usage();
     return 2;
 }

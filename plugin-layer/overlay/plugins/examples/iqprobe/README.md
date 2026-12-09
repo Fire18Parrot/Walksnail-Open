@@ -110,6 +110,40 @@ Narrowing the channel makes slow reads meaningful: `rtcmd bb_recfg_cmd
 <slot_bw>` selects 1.25–40 MHz (see `analysis/baseband-cli.md`). That is a
 write through the RTOS, not through this tool; do it deliberately.
 
+## 4. Spectrum — read the RF energy detector (the realistic partial win)
+
+Raw complex I/Q is not CPU-visible on this hardware (confirmed: MMIO scan, two
+sweeps, the `iqflip` write experiment, and the decoded-packet SRAM). But the
+baseband's sweep energy-detector result **is** a readable word: `0x60680528`,
+byte-swapped 24-bit, ~15–29 kHz update, confirmed to behave like energy, not a
+counter (`BB_SweepSkyEnergy` / `freq_sweep_isr`; see
+`analysis/rtos-iq-hunt.md`). `spectrum` mode samples it per dwell and snapshots
+the sweep-state registers so each row carries the firmware's channel context:
+
+```sh
+/local/plugins/iqprobe/bin/iqprobe spectrum \
+    --reg 0x60680528 --dwell-ms 20 --secs 30 --out /record/iqprobe/spectrum.tsv
+```
+
+Strictly read-only (same fence as `sweep`; no RF containment needed). To turn
+the time series into a power-vs-frequency spectrum, let the goggles scan
+(unbound / searching) or point them at a known VTX, so the radio visits several
+channels while sampling. Analyse on the PC:
+
+```sh
+tools/iqspectrum_analyze.py spectrum.tsv
+```
+
+It prints the energy update rate, the dB span, which state registers vary (a
+candidate current-channel index), and — if one varies — mean energy binned by
+it (the spectrum). dB is relative; the baseband's true dBm is a separate
+calibration table. Plugin mode: `IQPROBE_MODE=spectrum` (env
+`IQPROBE_SPEC_REG`, `IQPROBE_SPEC_DWELL_MS`, `IQPROBE_SPEC_SECS`).
+
+**Validation still needed on hardware:** confirm `0x60680528` tracks a real
+signal by putting a known transmitter on a known channel and checking the
+binned energy peaks there.
+
 ## Build
 
 ```sh

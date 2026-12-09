@@ -43,6 +43,37 @@ if [ "$MODE" = "flip" ]; then
     echo "[iqflip] run tiers=${IQPROBE_TIERS:-unref}"
     exec "$DIR/bin/iqflip" run --tiers "${IQPROBE_TIERS:-unref}" --i-have-rf-containment
 fi
+if [ "$MODE" = "watch" ]; then
+    # Read-only round-robin watch: every word of FROM..TO once per pass, for
+    # IQPROBE_WATCH_SECS, at 8/16/32-bit width. Closes the gap of the first
+    # sweeps (each word seen for only ~1 ms, 32-bit only). Run three times:
+    # width 32, 16 and 8, ideally while the goggles search / sweep. Words
+    # flagged TAP? are sample-tap candidates for `iqprobe capture`.
+    mkdir -p /record/iqprobe || { echo "[iqprobe] cannot create /record/iqprobe"; exit 1; }
+    WSECS=${IQPROBE_WATCH_SECS:-20}
+    WOUT=${IQPROBE_OUT:-/record/iqprobe/watch-w$WIDTH-$TAG.tsv}
+    echo "[iqprobe] watch $FROM..$TO width=$WIDTH secs=$WSECS -> $WOUT"
+    "$DIR/bin/iqprobe" watch --from "$FROM" --to "$TO" --width "$WIDTH" \
+        --secs "$WSECS" --out "$WOUT"
+    rc=$?
+    echo "[iqprobe] exit $rc"
+    [ "$rc" -eq 0 ] && grep -E 'TAP\?|^#' "$WOUT" | head -40
+    exit $rc
+fi
+if [ "$MODE" = "spectrum" ]; then
+    # Read-only RF-energy / power-spectrum sampler (no RF writes, no containment
+    # needed). Samples the baseband sweep energy word and snapshots sweep-state
+    # registers. Let the goggles scan / point them at a known VTX, then analyse
+    # with tools/iqspectrum_analyze.py. See analysis/rtos-iq-hunt.md.
+    mkdir -p /record/iqprobe || { echo "[iqprobe] cannot create /record/iqprobe"; exit 1; }
+    SREG=${IQPROBE_SPEC_REG:-0x60680528}
+    SDWELL=${IQPROBE_SPEC_DWELL_MS:-20}
+    SSECS=${IQPROBE_SPEC_SECS:-30}
+    SOUT=${IQPROBE_SPEC_OUT:-/record/iqprobe/spectrum-${IQPROBE_TAG:-run1}.tsv}
+    echo "[iqprobe] spectrum reg=$SREG dwell=${SDWELL}ms secs=$SSECS -> $SOUT"
+    exec "$DIR/bin/iqprobe" spectrum --reg "$SREG" --dwell-ms "$SDWELL" \
+        --secs "$SSECS" --out "$SOUT"
+fi
 
 mkdir -p "$(dirname "$OUT")" || { echo "[iqprobe] cannot create $(dirname "$OUT")"; exit 1; }
 echo "[iqprobe] sweep $FROM..$TO reads=$READS width=$WIDTH -> $OUT"
