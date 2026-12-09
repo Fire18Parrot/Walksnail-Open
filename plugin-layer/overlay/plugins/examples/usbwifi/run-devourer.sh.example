@@ -1,0 +1,11 @@
+#!/bin/sh
+# usbwifi userspace driver launcher: devourer (OpenIPC) monitor-mode RX.
+# Copied to /record/usbwifi/run-devourer.sh on the goggles and pointed to by
+# USBWIFI_DRIVER in usbwifi.env. devourer talks to the RTL dongle over libusb
+# (no kernel .ko). Default target = 2357:0120 (TP-Link Archer T2U+ = RTL8821AU,
+# AU-class: WFB monitor/inject, no raw-IQ). Override via env for other adapters:
+#   RTL8812AU  0bda:8812 | RTL8812BU 0bda:b812 | RTL8812CU 0bda:c812 (raw-IQ)
+export DEVOURER_VID="${DEVOURER_VID:-0x2357}"
+export DEVOURER_PID="${DEVOURER_PID:-0x0120}"
+# devourer-rx = stripped static-armv7 build of devourer's rxdemo (examples/rx).
+exec /record/usbwifi/devourer-rx
