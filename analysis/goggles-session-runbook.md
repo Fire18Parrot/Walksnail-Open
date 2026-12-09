@@ -44,7 +44,7 @@ Repeat as `lo-ch2.txt`, `lo-ch8.txt` after switching to Walksnail CH2 / CH8.
 On the laptop:
 
 ```sh
-python3 tools/lo_word.py dump /run/media/cynyx/2A58-30C5/iqprobe/lo-ch1.txt
+python3 tools/lo_word.py dump /run/media/$USER/<SD>/iqprobe/lo-ch1.txt
 python3 tools/lo_word.py bands      # expected words per channel
 ```
 
@@ -68,7 +68,7 @@ done
 On the laptop:
 
 ```sh
-python3 tools/iqwatch_analyze.py /run/media/cynyx/2A58-30C5/iqprobe/watch-w*-search.tsv
+python3 tools/iqwatch_analyze.py /run/media/$USER/<SD>/iqprobe/watch-w*-search.tsv
 ```
 
 - **Any `TAP?`** → go to B2.
@@ -132,6 +132,24 @@ flags@324 mtu@340 tx_queue_len@592), and is QEMU-retested (see
 3. If `wlan0` appears: set `USBWIFI_AP=1` in `/record/usbwifi/usbwifi.env`, make
    sure the usbwifi plugin is v0.2 (`pluginctl scan-sd`), replug the dongle and
    look for the `AnalogAvatar-Setup` AP on a phone. Logs: `/record/usbwifi/{ap.log,apply.log,status.txt}`.
+
+## G. Live RTOS shell (no reboot; do this before F)
+
+Everything here runs from a goggles shell; nothing is written to flash.
+1. `ar_logcat > /tmp/rtlog.txt &` (or in a second shell), then `rtcmd help` and
+   `rtcmd read_reg 0x8a465748`: the log should list the commands and show
+   `0x8a40f7a0`. This proves `/dev/remote_cmd` and the log path.
+2. Push `work/rtos-exp/memtool/memtool` to `/usr/local/bin` (or anywhere in `PATH`).
+3. Live patch smoke test: `make EX=peek live` on the laptop, push
+   `rtos-sdk/build/peek.live.sh`, run it. Expect `sdk: live patch ... 2 commands`
+   in the log, then `rtcmd sdk_ping` (counter 1, 2, ...) and
+   `rtcmd sdk_peek 0x60680234 1` (`9551460c` on a stock boot).
+   If the radio link drops or the log stops: power-cycle (RAM only).
+4. `make EX=stepobs live`, push and run `stepobs.live.sh`, then for each run:
+   `rtcmd sdk_obs ...`, `memtool dump 0x8e800000 0x6100 > /tmp/obsN.bin`, pull it,
+   `rtos-sdk/tools/obs_report.py obsN.bin`. Order: `sdk_obs 20` (baseline),
+   `sdk_obs 50 restart` (control), `sdk_obs 50 restart 0x118=0x0080183e 0x11c=0`
+   (single measurement step). With a VTX on, if possible.
 
 ## F. In-RAM radio firmware experiment (no flash writes; needs a VTX)
 

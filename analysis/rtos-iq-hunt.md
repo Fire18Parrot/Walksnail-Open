@@ -759,3 +759,382 @@ observation/debug bank (taps, `0xe6c`, the `0xe90` counter) in any receive
 state we can reach: search, autonomous measurement step, or held. The only way
 left would be an undocumented enable bit for a hidden bank (bit-flip search),
 or a hardware tap on the RF8003S↔AR9201 I/Q lines.
+
+### Live access to the RTOS from Linux (2026-12-09, software only)
+
+The RTOS's FreeRTOS+CLI shell is reachable from Linux without a reboot; this
+replaces the one-shot SD boot for most experiments.
+- **Path.** `remote_cmd_register` (`0x8a0183dc`) registers an `rpc_fs` device
+  `remote_cmd` (`rpc_fs_register_dev_with_mask` `0x8a099424`). Its write op
+  `cmd_write` (`0x8a018294`) runs one command line through
+  `FreeRTOS_CLIProcessCommand` (`0x8a00bdd8`). Linux `rpc_fs.ko` turns each
+  RTOS device into a misc device, so `/dev/remote_cmd` exists. Stock
+  `/usr/bin/rtcmd` writes its arguments there (it was already noted in
+  `userspace-inventory.md`, but not what it reaches).
+- **Output.** Handlers print with `log_printf`; `cmd_write` drops the reply
+  buffer. The log is a ring `log_output` (`loggers_init` `0x8a0134c8`: 4096
+  slots × 256 B, byte 0 = level). The device's ioctl `0xf`
+  (`remote_cmd_ioctl` `0x8a0181e8`) returns its address, and stock
+  `ar_logcat` streams it.
+- **Commands.** 84 registered (`work/rtos-re/cli_commands.json`, extracted from
+  the definition structs). Useful ones without any patch: `read_reg ADDR`,
+  `wr_reg ADDR VAL` (any 32-bit address, `strtoul`), `read_bb_reg`/
+  `write_bb_reg PAGE REG`, `read_rf_reg`/`write_rf_reg`, `hwbp set ADDR TYPE
+  LEN` (hardware break/watchpoints), `slave scan|capture ...`, `bb_hold`,
+  `candidate_dump`, `super_frame_dump`, `top`, `mem`, `int`.
+- **Memory map (L1 table `0x8a4f0000`, read live; `mmu_build_tables`
+  `0x8a00d13c`).** Text `0x8a000000–0x8a3fffff` is **read-only**, executable
+  (`0x19c0e`: AP2 set); data `0x8a400000–0x8fdfffff` read-write,
+  execute-never (`0x11c1e`); MMIO `0x2c000000–0x4fffffff`,
+  `0x60000000–0x7fffffff`, `0x83800000–0x838fffff` and
+  `0x90000000–0x9fffffff` strongly ordered (`0x10c12`). Everything else is a
+  fault entry. DACR = client for all domains. (A first live load assumed the
+  text was writable; its first `wr_reg` took a permission fault at
+  `0x8a380000` and killed the RTOS.)
+- **Live code (works on hardware, 2026-12-09).** The L1 table is in writable
+  RAM, so one `wr_reg` maps the unused VA `0x88700000` to the reserved,
+  unused PA `0x8e700000` as a read-write-executable section (`0x8e711c0e`).
+  The patch is written through the identity data mapping of that PA. The
+  firmware's whole-cache routines (`dcache_clean_all` `0x8a1ba17c`,
+  `icache_bp_inv_all_is` `0x8a1ba310`) and then the patch's init run through
+  the `phy_irq_debug` handler slot (`0x8a465748+8`). `rtos-sdk`'s
+  `make EX=<ex> live` builds that script; a 1 KiB patch loads in ~3.5 s.
+- **Name fixes.** `0x8a00467c` is `vPortEnterCritical` (it increments the
+  nesting count; `xQueueGenericReset` calls it first) and `0x8a004720` is
+  `vPortExitCritical`; the assert-based pass had them swapped. `0x8a004638` is
+  `vPortEndScheduler`.
+
+**Experiments this enables** (`rtos-sdk/examples/stepobs.c`, live command
+`sdk_obs MS [restart] [OFF=VAL[/MASK] ...]`): with IRQ+FIQ masked on the RTOS
+core, apply up to 4 masked baseband writes (reset bits of `0x000` refused),
+optionally rerun the scan-step stop/start sequence at register level, watch
+all 512 words for MS ms, capture the most active non-AGC word 4096× back to
+back, then restore everything and unmask. Candidates:
+1. Single measurement step (AnalogAscention's sweep mode, by analogy):
+   `sdk_obs 50 restart 0x118=0x0080183e 0x11c=0`, plus the stock program as
+   control (`sdk_obs 50 restart`). The AR9201 step-length register is still
+   unknown, so this tests whether the program word is taken at all.
+2. Bit-flip search for a hidden enable: one bit per run over words the
+   firmware never writes (`tools/iqprobe_allowlist.py` "unref" class).
+
+### Live held experiments on hardware (2026-12-09, goggles only)
+
+`sdk_obs` (`rtos-sdk/examples/stepobs.c`) loaded live; records in
+`work/rtos-exp/live/obs*.bin` (`rtos-sdk/tools/obs_report.py`). Each run
+masks IRQ+FIQ on the RTOS core, reads all 512 words ~7× per ms (68 CNTVCT
+ticks per read), then reads the most active non-AGC word 4096× back to back.
+- **#1 `sdk_obs 20` (baseline).** Only AGC (`0x408–0x410`: ~50 % of rounds),
+  gain status (`0x450–0x45c`) and the measurement results changed. Sweep
+  energy `0x528/0x52c`, `0x520` and the bins `0x560–0x59c` updated 3× in
+  20 ms: the receiver keeps measuring about once per 7.1 ms frame with the
+  firmware frozen. Capture of `0x51c`: 0/4095 changes.
+- **#2 `sdk_obs 50 restart` (control).** The register-level step stop/start
+  takes effect: gain words restart from `0x00600000`-type values, the bins
+  clear to 0, `0x510–0x518` change state. Same activity classes otherwise.
+- **#3 `sdk_obs 50 restart 0x118=0x0080183e 0x11c=0`.** The program words
+  read back as written (they are plain RW), and were restored to
+  `3e313e3e`/`0b80183e`. No word changed faster than the frame-rate results;
+  capture 0/4095.
+- **Verdict for this variant:** replacing the frame program with a single
+  `3e 18 80` measurement step does not expose a sample-rate word in the
+  2 KiB block. (Unknown: whether the hardware ran that program at all, since
+  the measurement results look the same with the stock program.)
+
+### Bit-flip search under hold (2026-12-09)
+
+Every baseband word in `0x030–0x5fc` that the RTOS never references
+(`flip-allow.tsv` tier `unref`, 249 words, minus `0x000`) was set to all-ones
+and then all-zeros for one 5 ms `sdk_obs` hold each (restored before release),
+with a no-write baseline every 40 words: 505 runs in two batches
+(`work/rtos-exp/live/flip{1,2}.*`, analysis `flipan.py`).
+- **`0x1f8 = 0xffffffff` crashes the RTOS** after release: "invalid rx_slot_rdout
+  harq_rdout_start_addr=0", then a null read in a MAC-task helper
+  (`0x8a06dc48`, called from `mac_data_ap_init`). Excluded; power-cycle needed.
+- **No word ever changed faster than once per frame** outside AGC
+  (`0x408–0x410`). The most active non-AGC word in any run was `0x53c`/`0x73c`
+  at 6/36 rounds, a baseline result word. Writes only shifted which
+  frame-rate result words updated (`0x520`, `0x570–0x58c`, `0x404`, `0x448`,
+  `0x534/0x538`), one change per run.
+- **Verdict:** no hidden sample-rate readout in the 2 KiB block via single
+  never-referenced words, with no VTX transmitting. Not covered: words the
+  firmware does reference (`rx`/`other` tiers), multi-word combinations, and
+  other register blocks.
+
+### Coverage batch (2026-12-09): other windows, then a DMA-block crash
+
+`sdk_obs` gained `@BASE` (watch another 2 KiB window) and up to 8 writes.
+Batch `work/rtos-exp/live/cov.*`: BB plus the packet windows `0x60640000`,
+`0x60644000`, `0x60648000`, `0x6064c000`, each plain / restart /
+restart + single-measurement program.
+- **`@0x60620000` (DW AXI DMA) killed the RTOS**: the read of `0x60620038` took a
+  synchronous external abort. Unprobed peripheral; removed from the allowed
+  windows. The 8-word group flips and the 27 `rx`/`other` words did not run yet.
+- **New: the top 512 B of every 2 KiB in the packet block (`0x600–0x7ff`,
+  `0xe00–0xfff` of each 4 KiB page; 16384 words over `0x60640000–0x6067ffff`)
+  is not memory.** Every address reads the same base pattern (even words
+  `05c3d383`, odd words `3e3803de`) with a few bits flipping on each read. The
+  gap probe only read the first 256 B of each page and missed it.
+
+### The flickering packet-block range is read noise, not a signal
+
+`work/rtos-exp/pktcap/pktcap` (Linux, `/dev/mem`, read-only) with the RTOS dead:
+- 4.7 M reads/s (212 ns per read). One address: 207 distinct values in 200 k
+  reads, a value change on 86 % of reads.
+- The flipping bits are fixed positions with steady probabilities (word 0:
+  bit 5 p=0.46, bit 28 p=0.23, bit 2 p=0.15, …), **independent of each other**
+  (correlation ≈ 0) and **white**: lag-1…64 autocorrelation ≤ 0.04. Only a slow
+  drift of the probabilities shows (strongest: a ~180 Hz component on one bit).
+- Same pattern at every address, so it is not per-address storage.
+- **[I] Verdict:** a read of an unpopulated or power-gated SRAM bank whose sense
+  amplifiers return a retained bus value plus thermal noise. The slow drift is
+  supply/temperature coupling. It carries no RF information; not I/Q.
+
+## Analog FM video by slope detection on the AGC gain index (2026-12-09)
+
+A different route from looking for raw samples. Setup: an analog VTX on 5917 MHz
+(R8), goggles with `sdk_obs` live.
+- **Retuning from registers works.** With IRQs masked, writing the same PLL
+  word to all five active LO slots (`0x0d0`, `0x0d4`, `0x0d8`, `0x0e8`,
+  `0x0f8`; `tools/lo_word.py`) moves the receiver: sweep energy `0x528`
+  reads −51 dBm at 5917 MHz and about −89 dBm (floor) at 5500 MHz. Records:
+  `work/rtos-exp/live/tune.*`.
+- **The AGC words follow the carrier.** `0x408–0x410` (mirror `0x608–0x610`)
+  hold one 6-bit gain index per chain (`0x3f00` fields). Tuned to the VTX it
+  changes on about 50 % of 130 µs read passes, against 5 % off-channel.
+- **Video line rate in the gain index.** `bbcap` (Linux, `/dev/mem`, 3.8 M
+  reads/s with timestamps) read `0x6068040c` during 500 ms `sdk_obs ... quiet`
+  holds (the RTOS only spins, so the bus is free). With the LO 8 MHz below
+  the carrier (5909 MHz) a 15734.5 Hz line (NTSC 15734.26 Hz) is ~3000× above
+  the local noise floor through the whole hold, with harmonics. 5917 (on the
+  carrier) gives ~400×, and 5500 and the unheld searching radio give none. Field
+  folding finds a 263.95-line period (≈ NTSC 262.5).
+- **Raster.** Folding at the line rate gives a line-locked raster
+  (`work/rtos-exp/slope/5909_*.png`, `raster.py`, `field.py`): the horizontal
+  blanking lines up in every row, and consecutive fields share a coarse
+  vertical structure. Limits: the gain index updates only every ~5.4 µs
+  (about 12 samples per line), it is 6-bit and loop-filtered, and it freezes for
+  stretches of ~25 lines (flat bars). Picture content is not validated yet.
+
+### Continuous capture without freezing the RTOS: pin the receive LO from Linux
+
+Holds only work when the receiver happens to be mid-measurement when frozen;
+later holds froze the AGC too (`slope/s3`, `s4`). The stock `bb_fs_restart 1 N`
+(N = (F−5000)/10) did not park the receiver (`slope/s5`).
+
+**What works:** the firmware keeps running, and `bbcap OFF N 0 PIN MASK`
+(`work/rtos-exp/pktcap/bbcap.c`) rewrites LO slots to PIN before every 32
+reads. With the LO pinned 8 MHz off the carrier, the NTSC line tone is present in
+every 50 ms chunk for as long as the capture runs (`slope/s6`, `slope/sc`; 2.4 s
+captures). Unpinned or at 5500 MHz there is no tone.
+
+- **Slot `0x0d8` is the receive LO.** Pinned alone it gives the tone; `0x0d0`,
+  `0x0d4`, `0x0e8` and `0x0f8` pinned alone give nothing (`slope/sl`).
+  `0x0f8` is read by `phy_power_update_pwr_ctl`. While all five slots were
+  pinned, the user's analog goggles heard the VTX audio being drowned out:
+  **[I] the goggles' own transmissions were moved next to the VTX.** Pin only
+  `0x0d8` (MASK 4).
+- **Picture content confirmed (vertical).** The scene was a white card over the
+  top ~40 % of the frame, dark below, with OSD text at ~70–80 % height
+  (`slope/skyzone_reference.png`). Folding 2.4 s at the measured line rate
+  (15734.53 Hz) into a 525-line frame and cropping one field from the vertical
+  blanking (`recon.py`; `card_field.png`) gives the same picture in two
+  independent captures: bright top ~40 %, the darkest band at the white/black
+  edge (AGC overshoot), lighter below, and a thin bright line at ~73 % height
+  (the OSD text row, brighter where the text is).
+- **Not yet:** horizontal detail. The gain index updates every ~5.4 µs, is 6-bit
+  and is AGC-filtered (edges high-passed).
+
+### Better pictures (2026-12-09, later)
+
+- **Four gain fields, one per RX chain**: `0x408` bits 24–29 (strongest),
+  `0x40c` bits 24–29 and 8–13, `0x410` bits 8–13. They update together every
+  ~5.7 µs (correlation 0.97–1.0, same read), so summing them adds amplitude
+  levels but not time resolution (`bbscan agc`, `slope/cand`).
+- **No register speeds up the gain loop.** `bbtry` wrote all-ones and then zero
+  to 166 non-deny words below `0x400` (firmware running, RX LO pinned). Update
+  counts ranged 100–1600 per 30 ms with the firmware's step duty and never
+  exceeded that ceiling (`slope/try.out`).
+- **Best offsets: −12 MHz (5905) and +10 MHz (5927)**: about 2× the line
+  energy and harmonics of ±8 MHz (`slope/off`). They sit on opposite filter
+  slopes: cross-correlating their frames needs a sign flip (corr 0.53–0.64
+  across four 2.5 s captures).
+- **`recon2.py`**: sums the four chains, refines the line rate per capture
+  (15734.534–15734.538 Hz), folds into a 525×192 frame, aligns the captures
+  (2-D circular correlation, with the sign flip), finds vertical sync (a sharp
+  row feature every 262–263 rows) and interleaves both fields.
+  `slope/recon2_final.png` shows the white card area and a slanted lower edge,
+  brighter on the right where the reference photo has the lamp glow: the
+  first horizontal detail.
+
+### Live viewer on the goggles screen: `avlive` (2026-12-09)
+
+`work/rtos-exp/slope/avlive.c` (static ARM binary, runs from `/tmp/wo`, root):
+`avlive PIN SIGN SECONDS [DRAW]`, e.g. `avlive 0x8888c862 -1 180` (VTX 5917, LO 5927).
+- **Capture thread on CPU 2:** pins only `0x0d8`, reads `0x408` and `0x40c`, and
+  logs every change of the three-chain gain sum as (CNTVCT tick, value)
+  (~120–600 k events/s).
+- **Render thread on CPU 1:** locks the line rate (fold-variance search, 0.5 s),
+  the horizontal phase (the lowest-variance-across-rows 1/6 of the line = the
+  blanking) and vertical sync. It re-tracks every 0.25 s and fills a 48×240 field
+  from each field's own events (a value counts for ≤ 12 µs after its update;
+  missed cells keep the previous field). It draws 640×480 ARGB into the shown
+  `/dev/fb0` buffer, under the stock UI. It restores `0x0d8` on exit.
+- **Measured:** ~37 drawn fields/s (draw-bound), 46–48 % of cells filled per
+  field (the receiver is idle ~1.6 ms per 7.1 ms during the goggles' TX slot),
+  and the line rate locks at 15734.50–15734.55 Hz.
+- **Gotchas:** CNTVCT has a different offset on each core (take all stamps on one
+  core). Fields are 262.5 lines apart, so take the phase from the absolute line
+  position, not from the field start (otherwise every other field is shifted
+  half a line). Double `fmod` over 100 k events takes seconds on the A7:
+  precompute.
+- `slope/goggles_screen_live.png`: a framebuffer grab during a run.
+
+**Latency fix (same day):** v1 queued every gain change and rendered on one A7, so it fell
+seconds behind (user saw ~5 s lag). v2: the capture thread (CPU 2) maps each read straight
+to its cell with the published timing (double-buffered params) and writes the raw gain sum
+into a 48×240 byte image. The render thread (CPU 1) only paints it (integer LUT, ~9 ms per
+640×480 paint, ~130 paints/s). A tracker thread (CPU 0) re-locks phase, vsync and levels
+every 0.25 s (~140 ms of work, off the draw path). Lag is now ≲ one paint plus the panel refresh.
+
+### Sharper picture, goggles' own TX slot (2026-12-09, evening)
+
+- **[C] Gain-loop response.** A fit of the folded sync pulse (3 captures) gives an ~8–10 µs
+  averaging window plus a 3–6 µs lag. Not slew-limited: steps of up to ~12 in one update.
+  Inverting a partial-correction loop, u_k = g_(k-1) + (g_k − g_(k-1))/α, narrows the
+  sync FWHM from 9.0 to 7.3 µs at α ≈ 0.5–0.6 (the floor set by the 5.1 µs update step).
+  `avlive` v3 applies α = 0.55 per update and interpolates linearly between updates
+  (args: `ALPHA`, `PERSIST` for optional field blending).
+- **[C] Ceiling:** about 10–12 independent samples per active line per field (~100 kHz).
+  Colour (3.58 MHz subcarrier) is far above that: **no colour through the AGC path**.
+- **[C] Other `0x408`/`0x40c` bits** (b2, b1/b0 of `0x408`) change ~40×/2 s: slow status, no video.
+- **[C] The super frame is hardware registers**, not a firmware table: entry bytes at
+  `0x040`–`0x05f` (bits 0–4 type, 5–6 dir: 0 idle-T, 1 recv, 2 send, 3 idle-R, bit 7 = end),
+  user at `0x060`+, durations `0x0a0` low16 ×0.16 µs (BR), `0x0a4` high16 ×0.32 µs (SLOT).
+  Stock: `17 51 76 33 76 35 80` = RT_SW, **BR SEND 1137 µs @ 5841.5 MHz**, TR_SW,
+  SLOT RECV 5525 µs, TR_SW, SWEEP 200 µs; frame 7.163 ms = the 1.64 ms receive gaps.
+- **[C] Durations can be changed live:** `0x0a0` = `0x1bc30200` (BR 81 µs) and `0x0a4` =
+  `0xffff4373` (SLOT 20.97 ms) → frame 21.5 ms, gain loop active 99 % of the time, ~40× less
+  TX time. The frame engine keeps running; writing the originals back restores it.
+  **Not yet verified that video still comes through** (tested after the incident below).
+- **[C] Changing an entry's type/direction (`0x040`: BR `0x51`→`0x31`) halts the frame
+  engine** (all BB words freeze; restoring the byte does not restart it). `rtcmd stop_bb;
+  rtcmd start_bb` restarts the engine **but leaves the RF receive path dead** (log:
+  `get rf-ctl-cfg failed`, `pad_num 4 is not set as gpio`; gain flat at noise whatever LO
+  slot is pinned). Needs a power-cycle. Do not write `0x040`–`0x05f`.
+- **[C] Correction after a clean boot:** a SLOT duration of `0xf000` (19.7 ms) **freezes the
+  frame engine** (gain and LO words static; restoring `0x0a4` doesn't help; power-cycle).
+  The earlier "keeps running" result was taken while RX was already dead. `0x8000`
+  (10.5 ms, frame 12.1 ms) works: video present, line-fold variance 41 vs 36 stock, live
+  63 % vs 57 % in the same 0.27 s captures. BR shortening is still untested on a healthy
+  engine. `avlive` FRAME=1 applies only the 10.5 ms slot.
+- **[C] Clean-boot frame tests** (`safe.sh`: apply, liveness check, capture, restore,
+  liveness check; 0.27 s captures):
+
+  | config | gain loop live | line-fold var | gaps |
+  |---|---|---|---|
+  | stock | 69 % | 35 | 1.64 ms / 7.16 ms |
+  | BR 81 µs | 74 % | 38 | 0.58 ms / 6.11 ms |
+  | BR 81 µs + SLOT 10.5 ms | 88 % | 56 | 0.58 ms / 11.07 ms |
+
+  `avlive` applies the last row by default (FRAME arg 0 disables it) and restores
+  `0x0a0`/`0x0a4`/`0x0d8` on exit (SIGINT/TERM/HUP; not on SIGKILL).
+- **`avlive` v4:** both fields interleaved (480 lines; field order auto-detected), four
+  chains (`0x410` bits 8–13 added), motion-adaptive cell filter (blend 96/256 below a change
+  of THR=40, replace above), horizontal unsharp mask, 960×720 output built per line in RAM and
+  copied to the framebuffer (~54 paints/s). `AVLIVE_STREAM=1` writes the picture to stdout
+  (`AVF0`, u16 w, u16 h, 40×480 grey) through a one-slot writer thread; SIGPIPE ignored, so a
+  closed reader ends the run with the registers restored.
+- **Preview monitor on the PC:** `work/rtos-exp/slope/avpreview.py GSSH [PORT]` starts avlive
+  with the stream and serves MJPEG at `http://localhost:8765/` (~24 fps measured).
+
+### Picture breakup fixed: phase-locked timing (2026-12-09, night)
+
+- **[C] Cause:** every tracker pass re-estimated the line rate and recomputed line numbers from the
+  start of the run, so a 0.01 Hz change minutes in moved the absolute line count by several lines:
+  horizontal phase jumped up to half a line and vertical sync moved 1–2 rows per pass (moves > 4
+  rejected), throwing the fields out of place.
+- **[C] Fix (`avlive` v5):** `reanchor()` keeps L(t) continuous (anchor at the newest event, L mod 525);
+  each pass measures the blanking phase error e and applies h0 += 0.5·e, fl −= 0.15·e/dt; vsync
+  moves only when two passes agree. 40 s on hardware: |e| ≤ 0.021 line (one 1/96 bin), line rate
+  15734.523–15734.533 Hz, no vsync move.
+
+### Colour: needs a sample tap, and there is none (2026-12-09, night)
+
+- **[C] Through the gain loop: impossible.** NTSC chroma is a 3.58 MHz subcarrier; the gain words
+  update every ~5 µs and average ~8–10 µs (≈ −40 dB at 3.58 MHz, and sample timing is far coarser than
+  the 280 ns subcarrier period, so even coherent averaging over many frames cannot recover hue).
+- **[C] Precedent:** AnalogAscention decodes NTSC/PAL colour on the AR8030 from per-chain tap registers
+  (`0xe78`, `0xe74` high half): complex 8-bit I/Q, 11.2/22.4/44.8 MS/s behind a filter code in the analog
+  step's receive word (`0x9f8[10:8]`), read at 8.7–16 M reads/s. The tap is live during the analog
+  measurement step, which they stretch to the whole frame.
+- **[C] AR9201 equivalent tested:** the measurement step is the SWEEP entry (type `0x15`, duration
+  `0x0b0` low16 ×0.16 µs, stock `0x04e2` = 200 µs). Stretched to `0x4000` (2.6 ms, 27 % of the frame;
+  engine stayed alive, restored), `tapscan` read all 512 words 9 600 times in 2 s (209 µs per sweep):
+  **only the gain words `0x408`–`0x410` (and mirrors) changed**, the same as stock
+  (`slope/ts_base.txt`, `slope/ts_long.txt`). Together with the earlier sweeps, static MMIO scan and
+  DMA dumps: no CPU-visible sample tap exists on this AR9201, so colour is not reachable in software.
+
+### More bandwidth from the gain loop? No control found (2026-12-09, night)
+
+All tests: write, liveness check, 0.5 M-read capture, restore (`multi.sh`/`agcprobe.sh`, every run
+restored alive). Metric: gain update period and folded sync width (`agcan.py`).
+- **[C] The gain loop updates every 5.164 µs on all chains at the same instant** (offsets ≤ one read).
+  No stagger to interleave.
+- **[C] No tested word changes the period:** `0x17c`, `0x184`, `0x188` (incl. the `0x280` field),
+  `0x18c` (bytes 1–3; byte 0 is the AGC target, 0x29 near / 0x52 far, `sky_agcGainToggle`),
+  `0x190`, `0x198`, and the RX-user bandwidth code (bits 24–26 of `0x150/0x158/0x160/0x168` and
+  `0x170/0x178/0x180`, written by `phy_sys_config_update_slot_bw`; stock 4, tried 2, 3, 5). Sync width
+  and edge time move only within capture-to-capture scatter.
+- **[I]** The update block is fixed in hardware; ~100 kHz luma is the ceiling of this method. Colour
+  (3.58 MHz) stays out of reach without a sample tap.
+
+### Picture processing for flight (avlive v6)
+
+Interleaved A/B in one run (`AVLIVE_AB=1` alternates every 15 streamed frames, tag `AVF0`/`AVF1`):
+- Vertical gaussian over ±4 of the 480 lines (`AVLIVE_VRAD`): line streaking 11.8 → 1.7, frame-to-frame
+  noise 9.7 → 7.7 (grey levels). Horizontal resolution is ~12 samples per line, so this costs no
+  visible detail.
+- Per-line clamp to the blanking level, soft-thresholded (corrects only offsets larger than its own
+  noise; meant for in-flight fading, untested in flight). Plain clamp added noise on the bench.
+- Rows missed during the goggles' TX slots are filled from the other field's neighbours.
+- Integer-only: 49 fps, worst draw 22 ms.
+
+### Linux-side probe of the remaining radio-adjacent gaps (2026-12-09, night)
+
+Tool: `work/rtos-exp/memprobe/memprobe` (prints each address before touching it, forked child pinned to
+CPU 2, 2 s timeout). Logs: `work/rtos-exp/memprobe/r*.log`.
+- **[C] `0x60600000–0x6060ffff` responds.** Live pages: `0x60600000` (counter-like small values),
+  `0x60608000` (8 of 16 words changed within 1 ms), `0x60609000`; `0x6060a000–0x6060f000` read
+  `0x00000110` everywhere. Not yet characterised.
+- **[C] `0x60611000–0x6061ffff`:** the CPU-config block mirrored every 4 KiB.
+- **[C] `0x60620000–0x6062ffff`:** the AXI DMA, ID `3130312a` (1.01a) at `+0x08`, alternating with a
+  page reading `01f81f80` at `+0x04`. Only words `+0x00–0x1c` were read.
+- **[C] `0x60636000` hangs the whole SoC** (not just the reading core; SSH and RNDIS drop). Needs a
+  power-cycle. Do not read it again. `0x60637000–0x6063ffff` remain unprobed.
+- **[C] Second boot, same tool:** `0x60600000` words `+0x14`/`+0x1c` are a fast free-running
+  counter (uniform 11-bit values, white, low bits biased, no line-rate content: fold 0.0003 vs 0.0002
+  noise). `0x60608000` is slow status. Not samples.
+- **[C] Empty space faults cleanly (SIGBUS in the child only):** `0x606b0000–0x63ffffff` at 64 KiB
+  steps, nothing responds. `0x60210000–0x60250000` also abort.
+- **[C] `0x60100000–0x601fffff`** reads `0x490` everywhere (a register repeated); `0x60200000` reads 7.
+- **[C] `0x60260000` hangs the whole SoC** (second hang, power-cycle). So far, hangs mark blocks that
+  exist but are clocked/powered off: `0x60260000`, `0x60636000`, `0x606a0000`.
+- **[C] Sweep run 1 (`memprobe/sweep.sh`, resumable):** `0x60200000–0x602fffff`: only `0x60200000`
+  answers (rest aborts cleanly, `0x60260000` skipped). `0x60400000–0x604fffff`: the system-control
+  block, a 256 KiB register set mirrored at `0x60440000`+ (all static). `0x60600000–0x60635fff`: as
+  before; `0x60630000` display, `0x60634000` static. **`0x60637000` hangs the SoC** (third hang): the
+  `0x60636000` block spans at least two pages; the rest of `0x60636000–0x6063ffff` is skipped.
+- **[C] Sweep runs 2–4 (with a PC-side ping watchdog, `memprobe/gwatch.sh`):** `0x40000000–0x40bfffff`
+  low peripherals, all respond, static; **`0x40c00000` hangs**. `0x40c10000–0x40ffffff` zero;
+  `0x41000000+` and `0x47000000–0x4fc00000` read `a5a5a5a5` fill; `0x42000000` is the MMC controller
+  (DT `mmc@42000000`) mirrored every 64 KiB, values change between reads (FIFO/status; now skipped);
+  `0x43/0x45/0x46` static; `0x44` a repeating 4-value pattern. **Hang near `0x4fc10000`.**
+  `0x60638000` also hangs (the `0x60636000` block, read by a resume bug; fixed). No sample-rate data
+  anywhere so far.
+- **[C] Sweep complete (2026-12-09, 19:45).** `0x65000000–0x6fffffff`: 2816 probes, all clean aborts
+  (empty). Hangs (switched-off blocks, never read again): `0x40c00000`, `0x50000000`, `0x50010000`,
+  `0x51000000`, `0x51010000` (rest of `0x5xxxxxxx` skipped as one window), `0x60260000`,
+  `0x60636000–0x6063ffff`, `0x606a0000–0x606affff`, `0x64000000` (rest of `0x64xxxxxx` skipped, holds
+  the DT media peripherals). **No CPU-readable region anywhere in `0x40000000–0x6fffffff` carries
+  sample-rate data.** The only unread candidates are the switched-off blocks; reading them needs their
+  clock/power enabled through the system-control registers (`0x60400000`, writes, untested).
