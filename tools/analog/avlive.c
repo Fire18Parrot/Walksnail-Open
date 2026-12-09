@@ -286,8 +286,36 @@ static void *writer(void *arg) {
   return 0;
 }
 #define H2 (2 * H)
-static void draw(double lo, double hi) {
+static double lvl_lo = -1e9, lvl_hi;
+/* tone curve over -0.5..1.5 of the range (x256 grey, 64-unit steps): linear in the middle, rolling off smoothly
+ * into black and white over the outer 12 % so overshoots compress instead of clipping flat */
+static int knee[2048];
+static void knee_init(void) {
+  for (int i = 0; i < 2048; i++) {
+    double x = (i * 64 - 32768) / 65280.0, k = 0.12, y;
+    if (x < k) y = k * exp((x - k) / k) ;                /* -> 0 smoothly, slope 1 at x = k */
+    else if (x > 1 - k) y = 1 - k * exp((1 - k - x) / k);
+    else y = x;
+    knee[i] = (int)(y * 65280);
+  }
+}
+static void draw(double lo_unused, double hi_unused) {
+  (void)lo_unused; (void)hi_unused;
   struct fb_var_screeninfo v; if (ioctl(fbfd, FBIOGET_VSCREENINFO, &v)) return;
+  /* brightness range, every frame: 1st/99th percentile of the picture area, followed quickly (half-way every third
+   * frame, ~100 ms) so a sudden change of scene brightness does not saturate the picture for a second */
+  static int lvl_n;
+  if (lvl_n++ % 3 == 0) { static int hc[4096]; memset(hc, 0, sizeof hc); int n = 0, sg_ = sgn > 0 ? 1 : -1;
+    for (int f = 0; f < 2; f++) for (int r = 4; r < H - 14; r += 2) for (int c = W / 6; c < W; c++) {   /* not the field ends (vertical blanking) */
+      int q = sg_ * img16[f][r * W + c] + 2048; q = q < 0 ? 0 : q > 4095 ? 4095 : q; hc[q]++; n++; }
+    int acc = 0, plo = 0, phi = 4095;
+    for (int k = 0; k < 4096; k++) { acc += hc[k]; if (acc < n / 50) plo = k; if (acc < n - n / 50) phi = k; }
+    if (phi - plo < 8) phi = plo + 8;
+    double l = plo - 2048, h = phi - 2048, pad = 0.06 * (h - l); l -= pad; h += pad;
+    if (lvl_lo < -1e8) { lvl_lo = l; lvl_hi = h; }
+    else { lvl_lo += 0.5 * (l - lvl_lo); lvl_hi += 0.5 * (h - lvl_hi); }
+  }
+  double lo = lvl_lo, hi = lvl_hi;
   uint32_t *base = fb + (size_t)v.yoffset * fb_stride;
   int x0 = (1280 - OUT_W) / 2, y0 = (720 - OUT_H) / 2;
   int sc = (int)(255.0 * 65536 / (hi - lo > 1e-6 ? hi - lo : 1)), ilo = (int)lo, s = sgn > 0 ? 1 : -1, fo = forder;
@@ -331,6 +359,36 @@ static void draw(double lo, double hi) {
       for (int c = 0; c < W; c++) t[c] = (int)(((int64_t)(s * (src[c] - bo) - ilo) * sc) >> 8);
     memcpy(m[r], t, sizeof t);
   }
+  /* field matching: the two fields of a frame are received ~17 ms apart and their overall level can differ
+   * (fading, AGC state), which shows as combing; shift them half-way towards each other, locally (+-12 lines) */
+  if (clamp_on) {
+    static int d[H2]; int nd = 0;
+    for (int r = 1; r < H2 - 1; r += 2) {          /* odd interleaved row vs mean of its two neighbours */
+      int64_t sm = 0; for (int c = W / 6; c < W; c++) sm += 2 * m[r][c] - m[r - 1][c] - m[r + 1][c];
+      d[nd++] = (int)(sm / (2 * (W - W / 6)));
+    }
+    for (int i = 0; i < nd; i++) {
+      int64_t sm = 0; int k = 0; for (int j = i - 6; j <= i + 6; j++) if (j >= 0 && j < nd) { sm += d[j]; k++; }
+      int o = (int)(sm / k) / 2, r = 2 * i + 1;
+      for (int c = 0; c < W; c++) { m[r][c] -= o; m[r - 1][c] += o / 2; m[r + 1][c] += o / 2; }
+    }
+    /* line streaks: a whole line sitting above or below its neighbours of the same field (one noisy gain update
+     * stretched over the line, or a sync slip) -> remove most of the line's median offset from those neighbours */
+    static int off[H2];
+    for (int r = 0; r < H2; r++) {
+      int a = r - 4 >= 0 ? r - 4 : r + 4, b = r - 2 >= 0 ? r - 2 : r + 2, cc = r + 2 < H2 ? r + 2 : r - 2, e = r + 4 < H2 ? r + 4 : r - 4;
+      int dv[W], n = 0;
+      for (int c = W / 6; c < W; c += 2) {             /* median of 4 = (sum - min - max) / 2 */
+        int p0 = m[a][c], p1 = m[b][c], p2 = m[cc][c], p3 = m[e][c];
+        int mn = p0 < p1 ? p0 : p1, mx = p0 < p1 ? p1 : p0;
+        mn = p2 < mn ? p2 : mn; mx = p2 > mx ? p2 : mx; mn = p3 < mn ? p3 : mn; mx = p3 > mx ? p3 : mx;
+        dv[n++] = m[r][c] - (p0 + p1 + p2 + p3 - mn - mx) / 2;
+      }
+      for (int i = 1; i < n; i++) { int x = dv[i], j = i; while (j > 0 && dv[j - 1] > x) { dv[j] = dv[j - 1]; j--; } dv[j] = x; }
+      off[r] = dv[n / 2] * 3 / 4;
+    }
+    for (int r = 0; r < H2; r++) for (int c = 0; c < W; c++) m[r][c] -= off[r];
+  }
   /* vertical smoothing: the picture has ~12 independent samples per line but 480 lines, so averaging a few
    * lines lowers the noise without visible loss of detail (gaussian, radius vrad lines of the 480) */
   static int wk[32]; static int wk_r = -1;   /* weights for offsets -vrad..vrad, summing to 4096 */
@@ -358,7 +416,7 @@ static void draw(double lo, double hi) {
     }
   }
   if (stream_on && !sfull && cntvct() - slast > (uint64_t)(TICK / 30)) {   /* <= 30 frames/s to the host */
-    for (int r = 0; r < H2; r++) for (int c = 0; c < SW; c++) { int q = g[r][c + W / 6] >> 8; sbuf[r * SW + c] = q < 0 ? 0 : q > 255 ? 255 : (uint8_t)q; }
+    for (int r = 0; r < H2; r++) for (int c = 0; c < SW; c++) { int q = g[r][c + W / 6]; q = knee[((q < -32768 ? -32768 : q > 98303 ? 98303 : q) + 32768) >> 6] >> 8; sbuf[r * SW + c] = q < 0 ? 0 : q > 255 ? 255 : (uint8_t)q; }
     ab_tag = clamp_on; __sync_synchronize(); sfull = 1; slast = cntvct();
     if (ab_mode) { static int n; if (++n % 15 == 0) clamp_on = fill_on = !clamp_on; }
   }
@@ -367,7 +425,7 @@ static void draw(double lo, double hi) {
     int row[W];
     for (int c = 0; c < W; c++) {                       /* vertical blend, clamp to 0..255 (x256) once per cell */
       int q = (g[r0][c] * (256 - fy) + g[r1][c] * fy) >> 8;
-      row[c] = q < 0 ? 0 : q > 65280 ? 65280 : q;
+      row[c] = knee[((q < -32768 ? -32768 : q > 98303 ? 98303 : q) + 32768) >> 6];
     }
     static uint32_t line[OUT_W] __attribute__((aligned(16)));
     for (int x = 0; x < OUT_W; x++) {
@@ -462,7 +520,7 @@ int main(int c, char **v) {
   fprintf(stderr, "acquired: line %.3f Hz, h0 %.3f, vsync row %d, %u events in 0.5 s\n", fl_hz, h0, vs, w);
   tend = cntvct() + (uint64_t)(secs * TICK); w = ev_w; uint64_t t0x = cntvct();
 
-  draw_init(); hist_lo = sgn > 0 ? 0 : -1008; hist_hi = sgn > 0 ? 1008 : 0;
+  knee_init(); draw_init(); hist_lo = sgn > 0 ? 0 : -1008; hist_hi = sgn > 0 ? 1008 : 0;
   P[1] = (struct prm){ t0, fl_hz / TICK, h0, vs, 1 }; __sync_synchronize(); pcur = 1;
   uint64_t tstat = cntvct(); int nframes = 0, nf_stat = 0; double dmax = 0;
   pthread_t tt; pthread_create(&tt, 0, tracker, 0);
