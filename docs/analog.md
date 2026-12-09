@@ -12,7 +12,7 @@ locked, and about 40 ms behind the camera.
 ![Live analog video received by the goggles' own radio](images/analog-live.gif)
 
 *An NTSC camera on an analog VTX at 5917 MHz, received by the goggles' Artosyn radio.
-Recorded from the preview stream at about 12 fps (the goggles' screen runs at 50 fps).*
+Rendered offline from a raw capture of the radio's gain updates (the goggles' screen shows the same picture live at about 45 fps).*
 
 ## What works
 
