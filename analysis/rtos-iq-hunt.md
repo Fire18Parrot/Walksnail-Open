@@ -1176,8 +1176,9 @@ words.
   set, and every off bit in the block-enable words `0x60630000`–`0x6063001c` switched on (one word at a
   time and all at once), left it a bus error. The system stayed up throughout; everything restored.
 - **Reading:** the earlier hang was the clock-gated interconnect segment, not a device. With the segment
-  clocked, `0x606a0000` answers exactly like the empty neighbours `0x60690000`/`0x606b0000` (bus error):
-  there is no device there.
+  clocked, `0x606a0000` answers exactly like the empty neighbour `0x606b0000` (bus error): there is no
+  device there. (`0x60690000` below it is readable and returns `0x77090200`, the value of baseband
+  `0x100`: a mirror of the radio registers, not a new block.)
 - `0x60636000`–`0x6063ffff` still hangs the SoC with `0x3ff` set (power-cycle). The other gated regions
   are not radio-side: `0x40c00000` is the QSPI flash controller (never touch), `0x64xxxxxx` is the
   camera/video cluster, where the CEVA DSPs are controlled from `0x64570000` (`ar_dsp_bootup`: sys
