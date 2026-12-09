@@ -1160,3 +1160,9 @@ words.
   doesn't help): power-cycle. Most likely the start of a fault rather than a usable gain setting.
 - `0x144`–`0x14c` and `0x1a4` are per-chain front-end/gain bytes written by the firmware
   (`8a065f14`, `8a065288`), not interface clocks.
+- **Staggering the chains does not work** (`tools/analog/chainph.c`). If the four chains' 256-sample
+  windows could be offset, their sum would give a sample every ~1.3 µs. Measured: each chain's gain
+  changes land either together with chain 0 or about 1 µs before it (a fixed skew; chain 3 mostly the
+  latter). Pausing the loop for 1–50 µs (`0x100` stop values, bit 0), and gating `0x150`/`0x158`/
+  `0x160`/`0x168`, left that pattern identical to within 1 %. One shared timer drives all four chains,
+  and it restarts with the radio's slots (no stable phase over 100 ms).

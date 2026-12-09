@@ -9,6 +9,7 @@ Start here: [docs/analog.md](../../docs/analog.md). Research log: [analysis/rtos
 | `avpreview.py` | PC | starts `avlive` over SSH and serves its picture as an MJPEG page (`http://localhost:8765/`) |
 | `bbw.c` | goggles | read/write one baseband register (refuses `0x040`–`0x05f`, `0x1f8`, `>= 0x800`) |
 | `bbsweep.c` | goggles | bit and field sweep of baseband 0x100-0x1ff, measuring the gain loop's update rate (see the hunt log for hazards) |
+| `chainph.c` | goggles | timing of each RX chain's gain updates relative to chain 0, before and after brief loop pauses |
 | `memprobe.c` | goggles | read-only address-map probe, one forked reader per address |
 | `gwatch.sh` | PC | ping watchdog: desktop alert + sound when the goggles stop answering, and when they return |
 
