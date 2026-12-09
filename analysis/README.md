@@ -27,6 +27,9 @@ findings from inferences and cites file paths, addresses or command output.
 | `userspace-video.md` | video/display/UI pipeline, device nodes, DBus interfaces, instrumentation points |
 | `key-input.md` | keypad UDP protocol, BACK long-press, modmenu design |
 | `rtos-iq-hunt.md` | live RTOS image identity, repack tool, MMIO map, raw-IQ hunt log, AR8030 sample-tap hypothesis and the `iqprobe` experiment |
+| `goggles-session-runbook.md` | ordered, mostly read-only checklist for the next goggles session (LO-word check, `iqprobe watch`, analog spectrum, Wi-Fi driver load) |
+| `ar8030-kinship.md` | AR9201 vs AR8030: a shared baseband sub-block (9201 `0x240`–`0x2ff` = 8030 `0xc10`–`0xccf`), why the AR8030 status bank/taps have no 2 KiB-block counterpart, the step-gating gap in the old sweeps and `iqprobe watch`, and an AR8030-VTX interop test |
+| `ar8020-sdk.md` (local only, not published: describes vendor SDK internals) | The Artosyn AR8020 SDK: no I/Q or capture API, a named AR8003S driver, a code base shared with our RTOS |
 | `receive-path.md` | RX path RF→demod→ISR→ICC; SPI readback sequence; corrects the `0x6068` inventory's `+0x800` address shift and the "SPI write-only" claim |
 | `vtx-root.md` | 1S VTX V2 update/root paths, clean-system injection, SD preparation |
 | `webui.md` | browser mod menu, routes, musl `stat` workaround, security |
@@ -42,6 +45,7 @@ Supporting host tooling lives in `tools/`:
 | `tools/rtos_names.py` | Dump the full RTOS name/reference table |
 | `tools/rtos_mmio_map.py` | Every MMIO page the RTOS touches (movw/movt + followed offsets), DTB-named or not; `--block` lists registers with function names |
 | `tools/iqprobe_allowlist.py` | Classify baseband words (rx/other/unref/deny) from the RTOS image for the iqflip write allowlist |
+| `tools/iqspectrum_analyze.py` | Analyse `iqprobe spectrum` TSV: energy update rate, dB span, and mean energy binned by a candidate channel-state register (power spectrum) |
 | `tools/patch-kernel-root.py` | Patch the root md5crypt hash in an Artosyn uImage kernel (nested LZ4 literals), recompute uImage CRCs, and deep-verify the decoded initramfs passwd |
 
 Raw work products (not committed) are under `work/`: extracted partitions,

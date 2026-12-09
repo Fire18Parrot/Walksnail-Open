@@ -203,7 +203,7 @@ AR8030 firmware nor Open8030 reads `0xe74`/`0xe78`.
   read and filed as energy/AGC; nobody checked whether their values are
   packed 8-bit I/Q.
 
-**[C] The register layouts are not shared.** Open8030's baseband offsets
+**[C] The overall register layouts are not shared** (but see `ar8030-kinship.md`: one sub-block, 9201 `0x240`–`0x2ff` = AR8030 `0xc10`–`0xccf`, is identical, and the 1 ms-per-word sweeps below have a step-gating gap closed by `iqprobe watch`). Open8030's baseband offsets
 (frame engine `0x800`–`0xfff`, per-user profiles `0x9a0`+) do not line up with
 the AR9201's (`0x01c`, `0x0c0`, `0x308`, `0x340`, `0x4e4`, ...). So the tap
 address cannot be assumed to be `0x60680e78`; it has to be found.
@@ -428,3 +428,334 @@ unchanged, journal cleared) and journal replay.
 evidence one exists on the AR8003/AR9201). The payoff if a hit lands: samples
 in a DDR buffer, which the A7 cores plus the imaging DSP could demodulate with
 a port of the AnalogAscention pipeline.
+
+## Hardware run of the write experiment (negative) + SRAM characterization
+
+Ran `iqflip run --tiers unref` live on the goggles over SSH (RNDIS
+192.168.3.100, dropbear; `KexAlgorithms=diffie-hellman-group14-sha256`, the
+curve25519 path drops at the ECDH reply), RF ports contained, every write
+journalled and restored.
+
+- **2031 flips across the first 71 registers (0x60680030..0x6068025c),
+  all restored cleanly.** The pass was stopped at ~16% once the control
+  below settled the question.
+- **"RX-SRAM hits" are not causal.** 71 registers showed bits that appeared
+  to make the RX packet SRAM (0x60648000) churn at ~920 words/window. A
+  baseline capture with **no write** (`iqgrab --set R:0x0`) shows the *same*
+  churn: 913.9 changed words/frame and I/Q-lane variance 4357/4275, versus
+  911.4 and 4352/4263 with the candidate bits latched. The SRAM is churning on
+  its own; the flip "hits" were measuring the stock receiver's normal
+  packet-SRAM activity, not a tap the write enabled. The suspiciously-constant
+  ~920 rate across every hit was the tell.
+- **No DDR buffer ever churned** under any of the 2031 writes.
+
+**What the live SRAM actually holds (tool: `iqgrab`, 256 frames x 16 KiB).**
+The changing bytes are *not* raw I/Q:
+- Structured as **8 ring slots of 2 KiB**; within each slot only the last 512
+  bytes (0x600..0x7ff) change, the first 1536 are static.
+- The changing data has a **fixed 8-byte record period** (per-lane entropy
+  minimises at stride 8 and is flat at 16/32), **per-lane entropy ~0.4-1.6**
+  (raw I/Q would be ~8.0), 4-7 distinct values per lane, and byte 6 is the
+  constant marker **0x38 (94%)**. This is decoded-domain packet/symbol data
+  with a fixed framing template, not ADC samples.
+
+**Conclusion.** Together with the two earlier register sweeps (no sample-rate
+register) and the static MMIO scan (the only radio-side MMIO is the baseband
+block, the SPI controller and the packet SRAM), this closes the register-
+reconfiguration avenue: **the AR8003/AR9201 receive chain in these goggles
+exposes no CPU-visible raw-I/Q tap, and no baseband register bit routes samples
+to CPU-readable memory.** The only live RX data the CPU can read is already
+past demodulation/FEC. The AnalogAscention AR8030 sample-tap register has no
+exposed equivalent here. The one remaining route to raw I/Q would be custom
+baseband/CEVA-DSP firmware that adds a tap inside the baseband block — a
+firmware-reflash project, not a plugin register write.
+
+Tool added: `plugin-layer/overlay/plugins/examples/iqprobe/src/iqgrab.c` —
+latches allowlisted, non-deny baseband bits (same fence/journal as iqflip,
+`--i-have-rf-containment` required) and dumps a sink window with per-frame
+change and I/Q-variance stats. Used here for the baseline control and the
+SRAM characterization.
+
+## Static RE finding: a reachable RF energy-sweep (power spectrum), not I/Q
+
+Decompiler providers were unavailable (REA: no Ghidra/Hopper/IDA/Kuna), so this
+is from the RTOS string/symbol tables and ARM objdump of `work/a7_rtos.bin`
+(load base 0x8a000000).
+
+**What the stock firmware exposes.** The baseband has a frequency-sweep /
+"sky energy" scanner, separate from (and not to be confused with) the camera
+autofocus `AF_FULLSWEEP`/`af_*` code:
+
+- `BB_SweepSkyEnergy` @ 0x8a083794 and `freq_sweep_isr` @ 0x8a057764 sweep the
+  two 5.8 GHz sub-bands (`u16_band0SweepFrq`, `u8_band0SweepChannelCnt`,
+  `u16_band1SweepFrq`, `u8_band1SweepChannelCnt`) and record **one RF energy
+  value per channel**.
+- The raw energy is converted to a calibrated figure (dBm) by a table
+  interpolation routine (the vcvt/vcmpe float code at ~0x8a0838b0), then stored
+  in an `fs_result` structure (`cmd_fs_result`, `phy_fs_result_debug`,
+  `phy_fs_result_plug on|off`, `fs_result NULL`).
+- Trigger/readout paths that already exist:
+  - Console: `bb_fs_start`/`bb_fs_restart chn_num chn_table` (channels are
+    5000 + 10*N MHz), and `cmd_fs_result` to print the spectrum.
+  - RPC from Linux: `bb_cmd_bb_special_ctl` carries the `SP_CTL_SET_CMD_SLAVE_
+    SCAN_START | SCAN_STOP | SCAN_DUMP | SLAVE_CAPTURE | SLAVE_CAPTURE_END`
+    subcommands, plus `SP_CTL_MA_*` pairing/RSSI commands.
+
+**The energy source is CPU-readable.** `freq_sweep_isr` reads the sweep state
+and energy from the baseband block at base **0x60680000**, offsets **0x440,
+0x444, 0x528 (byte-swapped), 0x5d0, 0x5dc, 0x37c, 0x17c** - all inside the
+2 KiB window iqprobe already maps read-only via /dev/mem. So a plugin can read
+the energy/sweep words directly, and/or trigger a sweep and read `fs_result`.
+
+**Reframing the goal.** Raw complex I/Q remains unreachable (it never leaves the
+baseband HW/CEVA DSP - confirmed by the MMIO scan, two register sweeps, the
+debunked write experiment, and the decoded-packet SRAM characterization). But
+the firmware does expose a **per-channel RF energy spectrum** over the goggles'
+own radio - a coarse spectrum-analyzer capability. That is the realistic
+"at least partial" signal-sampling result: power vs frequency, not I/Q.
+
+**Open items to validate on hardware (read-only, safe):**
+1. Identify which of {0x440,0x528,0x5d0,0x5dc,0x37c} is the per-channel energy
+   word vs sweep counters/state, by reading them while the goggles acquire a
+   known transmitter on a known channel.
+2. Confirm `fs_result`'s memory location/format (count, units) for a clean
+   readout, vs polling the raw energy word per channel.
+3. Decide trigger path: passively read during stock sweeps, or actively drive
+   `bb_fs_start` / `SP_CTL_SET_CMD_SLAVE_SCAN_*` via the baseband RPC.
+Proposed tool: a read-only `iqprobe spectrum` mode that samples the energy
+words with timestamps while the user tunes across channels with/without a
+transmitter present.
+
+### Hardware confirmation of the energy register (read-only)
+
+Sampled the candidate sweep/energy words via `busybox devmem` and a tight-loop
+`iqprobe capture` (read-only, safe in any RF state):
+
+- **0x60680528 is the live energy word.** Byte-swapped (the ISR reads it with
+  `rev`) it is a ~24-bit value that updates at ~15-29 kHz and fluctuates
+  non-monotonically: among changes, **50% up / 50% down** (a counter would be
+  ~100% up). Captured 200000 reads at 3.7 M reads/s; ~1.5 k distinct updates.
+- **Dynamic range ~48 dB** (min..max ~65000x) with a periodic envelope
+  (a low-Hz fundamental plus harmonics) - i.e. real RF energy with temporal
+  structure, not a static noise floor.
+- The other sweep words are config/state: 0x606805d0 = 0x0021001f (channel
+  counts), 0x6068037c / 0x6068017c static; 0x60680340 = 0x30140000 confirms it
+  is a DMA-base register (correctly in the write DENY list), 0x60680344 pairs
+  with it. 0x60680440/444/5dc read 0 while idle.
+
+**Caveat:** RF containment state after the reboot is unknown, so the periodic
+envelope could be an external transmitter's burst/frame structure *or* the
+firmware's own sweep/AGC retune cadence. Disambiguating needs a known
+transmitter on a known channel.
+
+**Net:** reading 0x60680528 (optionally while stepping channels through the
+stock sweep) yields a received-power time series / per-channel spectrum from the
+goggles' own radio - the realistic "at least partial" signal sampling. It is
+already capturable today with `iqprobe capture 0x60680528` (read-only, fenced).
+Raw complex I/Q is still not exposed anywhere CPU-visible.
+
+## Does a RAM-patched RTOS reopen raw I/Q? (2026-12-09)
+
+A one-boot patched RTOS now runs on hardware (goggles-session-runbook.md §F).
+What that adds over Linux `/dev/mem`, which already read and wrote the whole
+baseband block:
+
+- **Same bus, same registers.** CPU3 sees the same `0x60680000` block, packet
+  SRAM and DDR buffers that Linux already swept (no tap, no sample buffer).
+  Running the probe from the RTOS changes nothing for those.
+- **[C] The RTOS runs in the ARM secure world.** Its exception entry at
+  `0x8a000ae8` reads, modifies and writes SCR (`mcr p15,0,rX,c1,c1,0`), and the
+  start-up code at `0x8a0009a8` conditionally writes NSACR. Both are secure-only.
+  Linux is non-secure. This is the only new access class. It matters only if a
+  radio memory is TrustZone-hidden; nothing points to one (the RTOS itself never
+  touches any radio address outside BB/SPI/SRAM).
+- **Safe AR8003 SPI access.** The RTOS owns the SPI controller (`0x60681000`).
+  A patch could dump all RF8003 registers without racing it. Test modes there
+  would still deliver samples into the baseband, not to memory.
+- **Init-time control and tight loops** on CPU3 (faster than Linux's ~2 M reads/s),
+  which is useful only once a tap exists.
+- `bb_dump`: decoded stream only (baseband-cli.md). There is no I/Q-calibration
+  code reading samples: RF8003 calibration is factory register tables
+  (`u8_rf0*RegsCntAfterCali`), and the AR8020 SDK has no capture API.
+
+Remaining untested cracks, all low prior (the fpvOS AR9201/AR8030 study also
+found no on-chip I/Q): the 84% of unreferenced BB bits `iqflip` never flipped;
+unmapped gaps `0x60650000–0x6067ffff` and `0x60682000+` (never read, could
+fault); a full RF8003 register dump/test-mode search.
+
+## Patched-RTOS probes on hardware (2026-12-09)
+
+Address note: the RTOS payload maps at **`0x8a000000 + payload offset`** (code
+starts at `0x8a000800`). Addresses in this section use that base; earlier
+sections that used a `+0x800` base were corrected.
+
+Method: a one-shot SD hook in `/local/shell/run.sh` boots `SD:/rtos-test/once.img`
+once (goggles-session-runbook.md §F). Probe code lives in a zero cave at
+`0x8a3f0000` (unreferenced, read-only text). Results go to DDR `0x8e800000`
+(unused RTOS-reserved RAM), which Linux reads with
+`work/rtos-exp/memtool/memtool`. The RTOS L1 table (`0x8a4f0000`, read live)
+identity-maps `0x60000000–0x7fffffff` as secure device memory, and RTOS data at
+`0x8a400000–0x8fdfffff` as RW normal. Sources: `work/rtos-exp/probe/*.S`;
+results: `work/rtos-exp/*-result.bin`.
+
+**Gap probe** (`gapprobe.img`: reset-path hook `0x8a000968`, MMU off, secure):
+first 256 B of every 4 KiB page.
+- `0x60640000–0x6067ffff`: the packet-buffer block repeated with a 64 KiB alias.
+  It holds only power-up SRAM content, nothing new.
+- `0x60682000–0x6069ffff`: the SPI controller (DesignWare SSI, `COMP_VERSION`
+  `0x3332322a` = 3.22a) mirrored every 8 KiB, alternating with zero pages.
+- **`0x606a0000`: no slave responds; the read stalls the core** (stopped there,
+  94 pages done).
+- The secure reads of `0x60648000–0x6064bfff` are byte-identical to Linux
+  non-secure reads, so there is no TrustZone filtering on the radio side.
+
+**RF8003S register dump** (`rfdump2.img`: hook at the success return of
+`rf8003s_init`, `0x8a096544`). The goggles use RF8003**S**; the init dispatcher
+at `0x8a07e35c` picks it, and the RF ops live at `*(0x8a4b2ce4+0x88)`. The hook
+starts a CMSIS timer (`osTimerNew 0x8a005f8c`, `osTimerStart 0x8a0060b0`); its
+callback calls `rf_read(sel, reg, &b)` (`0x8a07e790` → `0x8a095f80`;
+chip-select = BB `0x60680000[10:8]`, idle value 2) with IRQs masked. It reads
+128 registers for each select 0–7, four passes 10 s apart, with 0 errors.
+- Only **selects 5 and 7** answer (the two RF8003S); the others read 0.
+- Each chip has about 36 static config registers and 19 that changed with radio
+  state (searching, no VTX): `00, 1a, 36–48, 3e/3f, 66, 6a–6f, 7c–7e`. All are
+  8-bit configuration or status values. None behaves like a sample port.
+- At SPI speed (8-bit reads, well under 1 M reads/s) an RF-chip register could
+  at best give slow level/status values, never 20 MHz I/Q.
+
+**Verdict:** RAM-patching the RTOS does not open a raw-I/Q path. Secure access
+sees the same radio memory, the unexplored gaps are mirrors, and the RF8003S
+register file is configuration and status. The only untested item left is the
+84% of unreferenced BB bits that `iqflip` never flipped (from Linux; low prior).
+
+### Checking for the AR8030 sample tap on AR9201 (2026-12-09)
+
+The fpvOS devs expect an analog tap like the AR8030's. On AR8030 it is
+`BB+0xe78` (chain A) / `BB+0xe74` high half (chain B), in a status bank at
+`0xe30–0xe94` (AnalogAscention `docs/HARDWARE.md` §3).
+- On AR9201, `0x60680800–0x60680fff` mirrors `0x000–0x7ff` (above), so the
+  baseband register file is 2 KiB. Raw offset `0xe74` is a mirror of `0x674`,
+  which is static.
+- With the +0x9d0 shift measured on the shared `0x240`↔`0xc10` block, the tap
+  would be at `0x4a4`/`0x4a8`. During search both read 0 in every pass at 8-, 16-
+  and 32-bit width (`watch-w*-search.tsv`). The mapped bank `0x460–0x4c4` is 0,
+  except `0x468`/`0x46c` = `0x00ffffff`.
+- No word in `0x000–0x7ff` changes at sample rate. The fastest ones
+  (`0x408–0x410`, mirrored at `0x608–0x610`) take a small set of AGC-like values.
+- `0x528`, `0x52c` and `0x560–0x59c` hold random-looking bytes. A 3.87 M reads/s
+  capture shows they change once every ~27,800 reads, about every 7.2 ms
+  (~139 Hz, once per search attempt). These are latched per-attempt
+  measurements, not a running sample.
+
+Not excluded: a tap that the hardware feeds only while a receive step is held or
+running endlessly (the AR8030 analog mode holds the search: `ar_aa_analog_mode`
+in `open8030-analog.patch`), or one gated by a control bit we have not flipped.
+
+### Held-receive probe (bbhold.img, 2026-12-09)
+
+`work/rtos-exp/probe/bbhold.S`, hooked like rfdump2 at `0x8a096544`. A 2.5 s
+periodic RTOS timer ran 6 passes. Each pass masked IRQ+FIQ on the RTOS core, so
+the search could not step while the radio hardware kept its last LO and receive
+setup. Passes 3–5 first spun 49 ms inside the hold. Each pass then read every
+word of `0x000–0x7fc` 128× back to back (16.5 ms), followed by 2048
+back-to-back reads of `0x4a4`, `0x4a8`, `0x528`, `0x408` and the most-changing
+word. Result: `work/rtos-exp/bbhold-result.bin`.
+- CNTVCT runs at ~252 MHz (630 M ticks per 2.5 s period). A BB read from the
+  RTOS core takes 62 ticks ≈ **246 ns (~4 M reads/s)**, the same as from Linux,
+  so the bus bridge sets the limit, not the CPU.
+- In every pass, only `0x408–0x410` and their `0x608–0x610` mirror changed.
+  They took 2–6 changes per 127 reads and 2–14 distinct values per 2048 reads,
+  with 1–3 toggled bits in byte 1/3 (the `0x?60` pattern). This is the
+  hardware AGC/level loop still running during the hold, which shows the
+  receive chain stayed live.
+- `0x4a4`/`0x4a8` (AR8030 tap mapped by +0x9d0) stayed 0 in all 6×2048 reads.
+  `0x528` was frozen within each hold (it changes once per search attempt).
+- Verdict: with the receiver held live on one LO, no baseband word behaves like
+  a sample tap. A tap that is enabled by configuration (the AR8030 analog step's
+  receive word / bandwidth code) remains untested.
+
+### Answering "is there an AR803x-style tap?" from the code (2026-12-09)
+
+**How the AR8030 tap behaves** (AnalogAscention `engine/aa_engine.c` near the
+sweep-mode and analog-mode setup, `engine/ardsp.c` vertical-interval note):
+- The tap is fed by the receive chain, but it **freezes whenever the receiver
+  re-arms**: during search/recovery restarts and frame detection, and around
+  vertical sync. It then holds its last sample.
+- AnalogAscention stops those restarts (firmware request `0x0c5a0047`). It then
+  rewrites the radio's **frame program** into one long measurement step:
+  `0x810 = 0x0080183a` (slot bytes `3a 18 80`), `0x814 = 0`,
+  `0x870 = 0xfdd` (users 13, 13, end), `0x980` = step length. Filter code goes
+  in `0x9f8[10:8]` (user 11's receive word). The fallback, the plain broadcast
+  receive, also gives samples, with freezes.
+- Frame-program format (Open8030 `src/command.c`): one byte per slot at
+  `0x810+` (bit 7 = end, bits 5:4 = mode, bits 3:0 = opcode), user nibbles at
+  `0x870+`. Stock AR8030 has `0x810 = 0x2309113a` and `0x814 = 0x0080183a`.
+
+**What the AR9201 has:**
+- The same kind of measurement step. `0x528` is the sweep-energy result:
+  `freq_sweep_isr` (`0x8a05775c`) and `BB_SweepSkyEnergy` (`0x8a08378c`) read
+  it. In the bbhold run `0x528` changed **during** IRQ-masked holds (it differs
+  from its `0x728` mirror read ~8 ms later), so the hardware runs the step by
+  itself.
+- Candidate frame program: live `0x118 = 0x3e313e3e`, `0x11c = 0x0b80183e`.
+  Slot bytes `3e 3e 31 3e 3e 18 80` would end with the AR8030's
+  measurement-step byte `0x18` and the end marker `0x80`. Only the init tables
+  (`0x8a0915ec`, `0x8a0927d4`) write `0x100–0x1ff`; the runtime does not
+  (static scan, `bbmap.py`). Unconfirmed.
+- No firmware code touches `0x460–0x4ac`, where the +0x9d0 map would put the
+  AR8030 status bank and taps. The AR8030 tap is not used by its stock firmware
+  either, so this alone proves nothing.
+- A frozen tap would still hold a nonzero, I/Q-looking value that differs
+  between holds. Across the 6 holds, the words that were static within a hold
+  but differed between holds are: AGC/level `0x450–0x45c`, `0x4dc`, `0x508`,
+  `0x520`, sweep energy `0x528/0x52c`, the bin-like counters `0x560–0x59c`, and
+  `0x70c`/`0x71c`. All are firmware-read status or counters. `0x4a4`/`0x4a8`
+  were exactly 0 every time.
+
+**Conclusion:** the AR9201 really is AR803x-like: same frame-program byte
+format, same kind of measurement step, overlapping register blocks. But during
+search the hardware runs the very step that keeps the AR8030 tap live, and no
+word in the 2 KiB block (the upper 2 KiB is a mirror, unlike AR8030's 4 KiB)
+carries or freezes a sample. The one untested variant is a single long
+measurement step replacing the program (AnalogAscention's sweep mode). That
+needs the AR9201 step-length register and confirmation of `0x118/0x11c`.
+
+### RTOS reverse engineering for the tap question (2026-12-09, continued)
+
+- **BB init tables.** `0x8a0915ec` and `0x8a0927d4` (two configurations) were
+  run in unicorn (`initemu.py`). They write 253/256 words in `0x000–0x3ff`.
+  Aligned against Open8030's AR8030 board profile, the **only** shared block is
+  `0x240–0x2e4` ↔ `0xc10–0xcb4` (24 identical words at +0x9d0). Every other
+  shift matches at most 1 word. The rest of the AR9201 layout is its own, so
+  AR8030 addresses outside that block cannot be carried over by an offset.
+- **Scan engine control.** `BB+0x000` is the master control word. Bits 0, 1
+  and 22 are resets (`phy_system_reset_slave` `0x8a0778e4`). The
+  search-step helper `0x8a06a424` (called from `slave_scan_start`/
+  `slave_capture`) stops a step by clearing `0x000` bits 2/23/27/31,
+  `0x070[31:24]`, `0x210` bit 6 and `0x150` bit 31, setting `0x074[15:8]=0x87`
+  and `0x224` bit 7. It starts one by clearing `0x224` bit 7 and setting
+  `0x000` bits 2 and 23. `slave_capture` reads frame timing from
+  `0xa4[31:16] − 0xa0`, so these are timing captures, not step lengths.
+- **Measurement step.** `0x528` (sweep energy) updated by itself during
+  IRQ-masked holds: in passes 0–3 it differs from its `0x728` mirror read
+  ~4 ms later. The hardware ran the measurement step on its own, which is the
+  state that keeps the AR8030 tap live.
+- **No observation bank.** The AR8030 bank that holds the taps
+  (`0xe74`/`0xe78`) also has the trigger/status word `0xe6c` and the
+  free-running counter `0xe90` (AnalogAscention DMA stamps). The AR9201 has the
+  per-chain gain status (`0x450`/`0x454`, like AR8030 `0xe30`/`0xe34`). But no
+  word in its 2 KiB block runs continuously: the most active word, `0x40c`,
+  changed on 59 % of Linux reads and on ≤ 6/127 reads in the holds, with AGC
+  values. Anchored on the gain status (+0x9e0), the taps would map to
+  `0x494`/`0x498` and `0xe6c` to `0x48c`. All three are 0.
+- **Frozen-tap case.** On AR8030 the tap holds its last sample while frozen,
+  not 0. Across 6 holds, every word that was constant inside a hold but changed
+  between holds is a firmware-read status word (list above). None is unexplained.
+
+**Verdict, stronger:** the AR9201 shares the AR8030's chain and front-end
+lineage (one identical register block, the same per-chain gain status, the
+same kind of measurement step). It does not expose the AR8030's
+observation/debug bank (taps, `0xe6c`, the `0xe90` counter) in any receive
+state we can reach: search, autonomous measurement step, or held. The only way
+left would be an undocumented enable bit for a hidden bank (bit-flip search),
+or a hardware tap on the RF8003S↔AR9201 I/Q lines.
