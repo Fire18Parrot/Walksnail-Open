@@ -67,6 +67,7 @@ Shipped examples:
 | `bootreport` | one-shot system report (kernel, mtd, mounts, modules, plugins) |
 | `modmenu` | hold BACK for an on-screen plugin/file/script menu; passively sniffs the keypad UDP packets, draws over the live UI |
 | `webui` | browser UI over USB: plugin control, file browser, script runner, logs |
+| `iqprobe` | read-only `/dev/mem` sweep of the unexplored baseband pages for an I/Q sample-tap register, plus a timestamped capture mode (host-tested only) |
 
 ---
 

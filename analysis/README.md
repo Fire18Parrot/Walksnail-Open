@@ -26,7 +26,7 @@ findings from inferences and cites file paths, addresses or command output.
 | `rf-reassessment.md` | rigorous RF feasibility: exact silicon (AR9201 + AR8003/AR8003S 2-chain), full PHY spec (2.4/5.8 GHz, 1.25–40 MHz, BPSK–256QAM, LDPC/HARQ, TX2/RX4), incompatibility with DJI O3/O4, RubyFPV, OpenIPC/WFB‑NG, analog impossibility, evidence/confidence table |
 | `userspace-video.md` | video/display/UI pipeline, device nodes, DBus interfaces, instrumentation points |
 | `key-input.md` | keypad UDP protocol, BACK long-press, modmenu design |
-| `rtos-iq-hunt.md` | live RTOS image identity, repack tool, MMIO map, raw-IQ hunt log |
+| `rtos-iq-hunt.md` | live RTOS image identity, repack tool, MMIO map, raw-IQ hunt log, AR8030 sample-tap hypothesis and the `iqprobe` experiment |
 | `receive-path.md` | RX path RF→demod→ISR→ICC; SPI readback sequence; corrects the `0x6068` inventory's `+0x800` address shift and the "SPI write-only" claim |
 | `vtx-root.md` | 1S VTX V2 update/root paths, clean-system injection, SD preparation |
 | `webui.md` | browser mod menu, routes, musl `stat` workaround, security |
@@ -40,6 +40,8 @@ Supporting host tooling lives in `tools/`:
 | `tools/armdis.py` | ARM/Thumb disassembler for ELF or raw images |
 | `tools/rtosmap.py` | Map RTOS string names to code references and function starts |
 | `tools/rtos_names.py` | Dump the full RTOS name/reference table |
+| `tools/rtos_mmio_map.py` | Every MMIO page the RTOS touches (movw/movt + followed offsets), DTB-named or not; `--block` lists registers with function names |
+| `tools/iqprobe_allowlist.py` | Classify baseband words (rx/other/unref/deny) from the RTOS image for the iqflip write allowlist |
 | `tools/patch-kernel-root.py` | Patch the root md5crypt hash in an Artosyn uImage kernel (nested LZ4 literals), recompute uImage CRCs, and deep-verify the decoded initramfs passwd |
 
 Raw work products (not committed) are under `work/`: extracted partitions,
