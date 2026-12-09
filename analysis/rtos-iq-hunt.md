@@ -1138,3 +1138,25 @@ CPU 2, 2 s timeout). Logs: `work/rtos-exp/memprobe/r*.log`.
   the DT media peripherals). **No CPU-readable region anywhere in `0x40000000–0x6fffffff` carries
   sample-rate data.** The only unread candidates are the switched-off blocks; reading them needs their
   clock/power enabled through the system-control registers (`0x60400000`, writes, untested).
+
+### Forcing a faster gain loop: register sweep (2026-12-09, night)
+
+`tools/analog/bbsweep.c`: with the RX LO pinned and the firmware running, flips one bit (or sets
+every value of a field) for 30 ms, measures the gain updates (four-chain sum, grouped within 1.5 µs:
+count, median interval, intervals under 4.2 µs), restores, and prints `@OFF BIT` before each write so a
+hang is attributable. Refuses the frame program, `0x1f8`, the LO slots and the transmit/power/RF-chip
+words.
+
+- **The update period never changed.** About 1,600 single-bit trials over `0x10c`–`0x1f4`, every value
+  of `0x100` bits 0–7, 8–15 and 16–19, of `0x150` bits 0–7, `0x120` bits 0–7 and `0x11c` bits 24–31:
+  whenever the loop ran it updated every 5.33 µs. Values either left it alone, slowed it (10 µs,
+  25 µs, 56 µs, once per frame) or stopped it.
+- **5.333 µs = 256 samples at 48 MHz.** The AGC measurement window looks fixed in hardware; no
+  register shortens it.
+- **`0x100`** is the gain loop's enable/mode word: many values stop it or slow it to once per frame,
+  and all recover on restore. **`0x150` bits 0–7** (stock `0xc4`) also gate it.
+- **`0x150` bit 31** gives about 1.65× larger gain steps per update (5 of 5 at 100 ms), but holding it
+  about 4 s froze the whole radio (gains and the `0x528` energy word static, restoring the register
+  doesn't help): power-cycle. Most likely the start of a fault rather than a usable gain setting.
+- `0x144`–`0x14c` and `0x1a4` are per-chain front-end/gain bytes written by the firmware
+  (`8a065f14`, `8a065288`), not interface clocks.
