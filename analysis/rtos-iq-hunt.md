@@ -1166,3 +1166,20 @@ words.
   latter). Pausing the loop for 1–50 µs (`0x100` stop values, bit 0), and gating `0x150`/`0x158`/
   `0x160`/`0x168`, left that pattern identical to within 1 %. One shared timer drives all four chains,
   and it restarts with the radio's slots (no stable phase over 100 ms).
+
+### The gated block next to the radio (0x606a0000): empty (2026-12-09, late night)
+
+- **`0x60634000` is a clock-enable register.** Stock `0x100`; `ar_bb_init` sets bit 8 (baseband)
+  first thing. Only bits 0–9 are writable. Writing `0x3ff` is harmless to the running system.
+- With `0x3ff` set, reads of `0x606a0000`–`0x606affff` (all 16 pages) change from a whole-SoC hang to a
+  clean bus error. `0x60634004`/`0x60634008` (3-bit fields, stock 4: dividers, not resets) cleared or
+  set, and every off bit in the block-enable words `0x60630000`–`0x6063001c` switched on (one word at a
+  time and all at once), left it a bus error. The system stayed up throughout; everything restored.
+- **Reading:** the earlier hang was the clock-gated interconnect segment, not a device. With the segment
+  clocked, `0x606a0000` answers exactly like the empty neighbours `0x60690000`/`0x606b0000` (bus error):
+  there is no device there.
+- `0x60636000`–`0x6063ffff` still hangs the SoC with `0x3ff` set (power-cycle). The other gated regions
+  are not radio-side: `0x40c00000` is the QSPI flash controller (never touch), `0x64xxxxxx` is the
+  camera/video cluster, where the CEVA DSPs are controlled from `0x64570000` (`ar_dsp_bootup`: sys
+  `+0x302c` enable, `+0x3020 + core*0x100` reset). The V1 has no DSP firmware, and nothing routes radio
+  samples there.
