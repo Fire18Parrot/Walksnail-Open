@@ -153,10 +153,13 @@ static int cmd_probe(int ms) {
   fprintf(stderr, "probe: scanning baseband 0x000-0x7fc for a live sample tap\n");
   enum { NW = 512, NREAD = 4096 };
   static uint32_t cnt[NW], base[NW];
-  for (int w = 0; w < NW; w++) base[w] = bb[w];
+  /* 0x000 and 0x344 are read-to-clear on this baseband (analysis/rtos-iq-hunt.md),
+   * so they are never read by the scan. */
+  for (int w = 0; w < NW; w++) base[w] = (w == 0 || w == 0x344 / 4) ? 0 : bb[w];
   uint64_t t0 = cntvct();
   for (int r = 0; r < NREAD; r++)
     for (int w = 0; w < NW; w++) {
+      if (w == 0 || w == 0x344 / 4) continue;
       uint32_t v = bb[w];
       if (v != base[w]) { cnt[w]++; base[w] = v; }
     }
@@ -168,7 +171,7 @@ static int cmd_probe(int ms) {
   for (int a = 0; a < NW && tried < 10 && !stop; a++) {
     int w = order[a];
     if (cnt[w] < NREAD * 0.5) break;         /* not a sample-rate word */
-    if (w == 0x0d8 / 4) continue;
+    if (w == 0x0d8 / 4 || w == 0 || w == 0x344 / 4) continue;
     struct cand c = { (uint32_t)(w * 4), 0, 0 };
     probe_one(c, ms, 1);
     if (c.addr != 0x4a8 && c.addr != 0x4a4) {
