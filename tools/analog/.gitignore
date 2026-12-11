@@ -4,3 +4,13 @@ memprobe
 __pycache__/
 bbsweep
 chainph
+bbrate
+decon
+eqsweep
+gainhist
+memsnap
+pllsweep
+plltest
+rfdump
+rfpoll
+wordph

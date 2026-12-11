@@ -507,7 +507,17 @@ int main(int c, char **v) {
   pthread_t th; pthread_create(&th, 0, capture, 0);
 
   /* CNTVCT has a per-core offset: all timing uses the capture thread's (core 2) stamps; t0 = its first event */
-  while (ev_w < 2) usleep(1000);
+  /* no gain changes (no signal, or a stalled radio): keep honouring SIGTERM, and give up after 10 s,
+   * restoring the registers either way (a plugin stop must never escalate to SIGKILL) */
+  for (int i = 0; ev_w < 2; i++) {
+    if (stop || i > 10000) {
+      stop = 1; pthread_join(th, 0); bb[0xd8 / 4] = saved_d8;
+      if (frame_mod) { bb[0xa0 / 4] = saved_a0; bb[0xa4 / 4] = saved_a4; }
+      fprintf(stderr, "%s: no gain changes from the radio (no signal or stalled radio); registers restored\n", stop && i <= 10000 ? "stopped" : "gave up");
+      return 3;
+    }
+    usleep(1000);
+  }
   t0 = ev_t[0]; uint64_t tend;
   usleep(500000);
   uint32_t w = ev_w; uint32_t a = w > MAXA ? w - MAXA : 0;
