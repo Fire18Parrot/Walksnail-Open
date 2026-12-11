@@ -26,7 +26,7 @@ findings from inferences and cites file paths, addresses or command output.
 | `rf-reassessment.md` | rigorous RF feasibility: exact silicon (AR9201 + AR8003/AR8003S 2-chain), full PHY spec (2.4/5.8 GHz, 1.25–40 MHz, BPSK–256QAM, LDPC/HARQ, TX2/RX4), incompatibility with DJI O3/O4, RubyFPV, OpenIPC/WFB‑NG, analog impossibility, evidence/confidence table |
 | `userspace-video.md` | video/display/UI pipeline, device nodes, DBus interfaces, instrumentation points |
 | `key-input.md` | keypad UDP protocol, BACK long-press, modmenu design |
-| `ar9201-analog-iq.md` | AR8030 -> AR9201 register mapping for a raw-I/Q analog receiver: user RX words `0x150+8k`, status/tap bank `0x460..` (`0x4a4`/`0x4a8`), the software (`tools/analog/iqlib.h`, `iqrecv`, `iqtest`) and the on-goggles bring-up |
+| `ar9201-analog-iq.md` | AR8030 -> AR9201 register mapping for a raw-I/Q analog receiver, the software (`tools/analog/iqlib.h`, `iqrecv`, `iqtest`) and the **negative hardware result** (2026-12-11): the AR9201 has no CPU-visible sample tap, so the AGC path is the goggles' analog route |
 | `rtos-iq-hunt.md` | live RTOS image identity, repack tool, MMIO map, raw-IQ hunt log, AR8030 sample-tap hypothesis and the `iqprobe` experiment |
 | `goggles-session-runbook.md` | ordered, mostly read-only checklist for the next goggles session (LO-word check, `iqprobe watch`, analog spectrum, Wi-Fi driver load) |
 | `ar8030-kinship.md` | AR9201 vs AR8030: a shared baseband sub-block (9201 `0x240`–`0x2ff` = 8030 `0xc10`–`0xccf`), why the AR8030 status bank/taps have no 2 KiB-block counterpart, the step-gating gap in the old sweeps and `iqprobe watch`, and an AR8030-VTX interop test |

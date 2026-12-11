@@ -4,7 +4,8 @@ Two receivers live here:
 
 1. **AGC slope detection** (`avlive`) — greyscale, ~12 samples per line, runs today.
 2. **Raw I/Q** (`iqrecv` + `iqlib.h`) — full resolution with colour, built from the
-   AR8030 design. Needs one `iqrecv probe` run on the goggles to confirm the tap.
+   AR8030 design. **Ruled out on the AR9201** by `iqrecv probe` (2026-12-11): no
+   CPU-visible sample tap, so this path is for AR8030-family boards.
 
 Start here: [docs/analog.md](../../docs/analog.md). Research log:
 [analysis/rtos-iq-hunt.md](../../analysis/rtos-iq-hunt.md) (slope detection) and
@@ -37,10 +38,11 @@ Run on the goggles, binaries in `/tmp/wo`, VTX on 5917 MHz:
 PC preview: `avpreview.py GSSH 8765`, where `GSSH` is a script that runs its arguments as a command on the
 goggles over SSH (for example `ssh root@192.168.3.100 "$@"`).
 
-## Raw I/Q receiver
+## Raw I/Q receiver (AR8030 family; not the AR9201)
 
 See [analysis/ar9201-analog-iq.md](../../analysis/ar9201-analog-iq.md) for the
-AR8030 -> AR9201 register mapping. On the goggles:
+AR8030 -> AR9201 register mapping and the negative hardware result. On an AR8030
+board (or to re-test any candidate tap on other hardware):
 
 ```sh
 ./iqrecv probe --freq 5914 --slot 10.5 --ms 2000     # find the tap (read-only)

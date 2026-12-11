@@ -122,6 +122,7 @@ static void probe_one(struct cand c, int ms, int quiet) {
   uint64_t end = t0 + (uint64_t)(ms * 1e-3 * TICK);
   int8_t i8, q8;
   while (!stop && cntvct() < end) {
+    if (have_pin && !(changes & 31)) bb[0xd8 / 4] = pin;
     tap_read(c.addr, c.b, c.w16, &i8, &q8);
     if ((uint8_t)i8 != li) { changes++; li = (uint8_t)i8; }
     iq_feed(d, i8, q8);
@@ -160,6 +161,7 @@ static int cmd_probe(int ms) {
   for (int r = 0; r < NREAD; r++)
     for (int w = 0; w < NW; w++) {
       if (w == 0 || w == 0x344 / 4) continue;
+      if (have_pin && !(w & 31)) bb[0xd8 / 4] = pin;
       uint32_t v = bb[w];
       if (v != base[w]) { cnt[w]++; base[w] = v; }
     }
@@ -167,10 +169,13 @@ static int cmd_probe(int ms) {
   fprintf(stderr, "  %.1f passes in %.3f s (%.1f us/pass)\n", (double)NREAD, secs, secs * 1e6 / NREAD);
   int order[NW]; for (int k = 0; k < NW; k++) order[k] = k;
   for (int a = 1; a < NW; a++) { int w = order[a], j = a; while (j > 0 && cnt[order[j - 1]] < cnt[w]) { order[j] = order[j - 1]; j--; } order[j] = w; }
+  fprintf(stderr, "  most active words:");
+  for (int a = 0; a < 8; a++) fprintf(stderr, " %03x(%.0f%%)", order[a] * 4, 100.0 * cnt[order[a]] / NREAD);
+  fprintf(stderr, "\n");
   int tried = 0;
   for (int a = 0; a < NW && tried < 10 && !stop; a++) {
     int w = order[a];
-    if (cnt[w] < NREAD * 0.5) break;         /* not a sample-rate word */
+    if (cnt[w] < NREAD * 0.10) break;        /* not a sample-rate word */
     if (w == 0x0d8 / 4 || w == 0 || w == 0x344 / 4) continue;
     struct cand c = { (uint32_t)(w * 4), 0, 0 };
     probe_one(c, ms, 1);
@@ -181,6 +186,71 @@ static int cmd_probe(int ms) {
     tried++;
   }
   if (!tried) fprintf(stderr, "  no word changes at sample rate: no CPU-visible tap in this block\n");
+  return 0;
+}
+
+/* ---------------------------------------------------------------- energy */
+
+/* 0x528: receive energy.  0x8a083788 reads it, byte-swaps, 10*log10, -144 dBm
+ * (analysis/rtos-iq-hunt.md).  Used to see whether a transmitter is on the channel. */
+static double energy_dbm(uint32_t raw) {
+  uint32_t v = ((raw & 0xff) << 24) | ((raw & 0xff00) << 8) | ((raw >> 8) & 0xff00) | (raw >> 24);
+  if (!v) return -200;
+  double db = 10.0 * log10((double)v);
+  return db - (db <= 30 ? 146.0 : 144.0);
+}
+
+static int cmd_energy(int ms) {
+  static uint32_t v[20000]; int n = 0;
+  uint64_t end = cntvct() + (uint64_t)(ms * 1e-3 * TICK);
+  while (cntvct() < end && n < 20000) { if (have_pin && !(n & 31)) bb[0xd8 / 4] = pin; v[n++] = bb[0x528 / 4]; }
+  if (!n) { fprintf(stderr, "energy: no reads\n"); return 1; }
+  int cmp(const void *a, const void *b) { uint32_t x = *(const uint32_t *)a, y = *(const uint32_t *)b; return x < y ? -1 : x > y; }
+  qsort(v, n, 4, cmp);
+  uint32_t med = v[n / 2];
+  fprintf(stderr, "energy: %d reads, raw p10 %08x med %08x p90 %08x  =>  %.0f / %.0f / %.0f dBm\n",
+          n, v[n / 10], med, v[n * 9 / 10], energy_dbm(v[n / 10]), energy_dbm(med), energy_dbm(v[n * 9 / 10]));
+  return 0;
+}
+
+/* ---------------------------------------------------------------- watch */
+
+struct watch_ok { uint32_t base, size; };
+static const struct watch_ok watch_ok[] = {
+  { 0x60680000u, 0x1000 },   /* baseband */
+  { 0x60600000u, 0x1000 },   /* the only other live block (analysis/rtos-iq-hunt.md) */
+  { 0x60608000u, 0x1000 },
+  { 0x60609000u, 0x1000 },
+};
+
+static int cmd_watch(uint32_t addr, int ms, int width) {
+  const struct watch_ok *ok = 0;
+  for (unsigned k = 0; k < sizeof watch_ok / sizeof watch_ok[0]; k++)
+    if (addr >= watch_ok[k].base && addr < watch_ok[k].base + watch_ok[k].size) ok = &watch_ok[k];
+  if (!ok) { fprintf(stderr, "watch: %08x is not in a block known to read safely\n", addr); return 2; }
+  int fd = open("/dev/mem", O_RDWR | O_SYNC);
+  if (fd < 0) { perror("/dev/mem"); return 1; }
+  volatile uint8_t *m = mmap(0, ok->size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, ok->base);
+  close(fd);
+  if (m == MAP_FAILED) { perror("mmap"); return 1; }
+  volatile uint8_t *p = m + (addr - ok->base);
+  uint32_t last = 0, first = 0, changes = 0, n = 0;
+  uint32_t vals[16]; int nv = 0;
+  uint64_t end = cntvct() + (uint64_t)(ms * 1e-3 * TICK);
+  while (cntvct() < end) {
+    uint32_t v;
+    if (width == 8) v = *(volatile uint8_t *)p;
+    else if (width == 16) v = *(volatile uint16_t *)p;
+    else v = *(volatile uint32_t *)p;
+    if (!n) { first = last = v; }
+    else if (v != last) { changes++; last = v;
+      int seen = 0; for (int k = 0; k < nv; k++) if (vals[k] == v) seen = 1;
+      if (!seen && nv < 16) vals[nv++] = v; }
+    n++;
+  }
+  fprintf(stderr, "watch %08x w%d: %u reads, %u changes (%.0f%%), distinct<=16: ", addr, width, n, changes, n ? 100.0 * changes / n : 0);
+  for (int k = 0; k < nv; k++) fprintf(stderr, "%08x ", vals[k]);
+  fprintf(stderr, "\n  first %08x last %08x\n", first, last);
   return 0;
 }
 
@@ -228,6 +298,7 @@ static int cmd_live(uint32_t addr, int chain_b, int width16, double seconds, int
   uint32_t seen = 0; double t_stat = now_s();
   int8_t i8, q8;
   while (!stop && cntvct() < end) {
+    bb[0xd8 / 4] = have_pin ? pin : bb[0xd8 / 4];      /* the firmware would hop the LO */
     for (int k = 0; k < 256; k++) { tap_read(addr, chain_b, width16, &i8, &q8); iq_feed(d, i8, q8); }
     if (d->seq != seen) { seen = d->seq; if (use_fb) draw_frame(d); }
     if (now_s() - t_stat > 2.0) {
@@ -250,6 +321,7 @@ static int cmd_rec(const char *path, uint32_t addr, int chain_b, int width16, do
   uint32_t n = 0; int8_t i8, q8;
   int8_t buf[2 * 4096];
   while (!stop && cntvct() < end) {
+    if (have_pin) bb[0xd8 / 4] = pin;
     for (int k = 0; k < 2048; k++) { tap_read(addr, chain_b, width16, &i8, &q8); buf[2 * k] = i8; buf[2 * k + 1] = q8; }
     fwrite(buf, 2, 2048, f); n += 2048;
   }
@@ -269,7 +341,7 @@ static uint32_t encode_lo(double mhz) {
 
 int main(int argc, char **argv) {
   if (argc < 2) {
-    fprintf(stderr, "usage: iqrecv probe|live|rec [options]\n"
+    fprintf(stderr, "usage: iqrecv probe|live|rec|energy|watch [options]\n"
                     "  --pin WORD | --freq MHz   pin the receive LO (0x0d8)\n"
                     "  --slot ms                 stretch the receive slot (10.5 is the safe max)\n"
                     "  --tap ADDR[:A|B]          tap register (default 0x4a8)\n"
@@ -302,6 +374,12 @@ int main(int argc, char **argv) {
   if (!setup("iqrecv")) return 1;
   int rc = 0;
   if (!strcmp(cmd, "probe")) rc = cmd_probe(ms);
+  else if (!strcmp(cmd, "energy")) rc = cmd_energy(ms);
+  else if (!strcmp(cmd, "watch")) {
+    if (!rec_path) { fprintf(stderr, "watch needs an address\n"); rc = 2; }
+    else { int width = 32; for (int k = 2; k < argc; k++) if (!strcmp(argv[k], "--width") && k + 1 < argc) width = atoi(argv[++k]);
+           rc = cmd_watch(strtoul(rec_path, 0, 0), ms, width); }
+  }
   else if (!strcmp(cmd, "live")) rc = cmd_live(addr, chain_b, width16, seconds, use_fb);
   else if (!strcmp(cmd, "rec")) {
     if (!rec_path) { fprintf(stderr, "rec needs a file\n"); rc = 2; }

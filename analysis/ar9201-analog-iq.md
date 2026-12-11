@@ -1,9 +1,15 @@
 # AR9201 raw-I/Q analog receiver, from the AR8030 blueprint
 
-Date: 2026-12-11. Status: decoder and bring-up tooling written and tested offline
-(no goggles available in this session). The register mapping below is inference
-from the AR8030 sources plus the AR9201 firmware; the one thing it needs is a run
-of `iqrecv probe` on the goggles.
+Date: 2026-12-11. Status: **ruled out on hardware the same day.** The decoder and
+bring-up tooling work (they are tested offline and on the goggles), but the AR9201
+does not expose the AR8030's sample tap: `iqrecv probe` found no sample-rate word
+anywhere in the baseband register file. Section 4 has the measurements. The map in
+sections 2–3 is kept because the kinship evidence is real and the negative is only
+meaningful against it; the conclusion is in section 4.
+
+**Consequence:** the goggles' only software route to analog video is the AGC
+gain-index path (`avlive`, ~100 kHz, greyscale). The AR8030's raw-I/Q receiver does
+not port to this chip.
 
 Tags as elsewhere: **[C]** confirmed, **[I]** inferred, **[S]** speculative.
 
@@ -111,7 +117,30 @@ fs 22.4 MHz  RMSE 17/255     fs 16 MHz  RMSE 10/255     fs 11.2 MHz  RMSE  9/255
 3.58 MHz chroma needs the low-pass above it. The A7 CPU loop should reach
 8–20 M reads/s; below ~11 M/s the picture is monochrome (and `iqrecv` says so).
 
-## 4. Bring-up on the goggles (when the hardware is back)
+## 4. Hardware result (2026-12-11, goggles connected): no tap [C]
+
+Run against a live analog VTX (5917 MHz; the AGC receiver `avlive` was locked at
+15734.55 Hz / 45 fps on the same signal). `iqrecv probe` first pinned the receive
+LO 3 MHz below the carrier and stretched the RX slot, then:
+
+| check | result |
+|---|---|
+| `0x4a8`, `0x4a4` (AR8030 0xe78/0xe74 - 0x9d0) | read at 3.6–4.0 M reads/s, **constant `0x00000000` over 2 s**, 0 % change |
+| `0x628`, `0x624` (the 0x850 shift) | same, constant 0 |
+| whole block `0x000`–`0x7fc`, 4096 passes (145 µs/pass) | only live words: `0x40c` 79 %, `0x408` 79 %, `0x410` 70 % and mirrors `0x608/0x60c/0x610` — the AGC, nothing at sample rate |
+| `0x460`, `0x464`, `0x49c`, `0x4a0`–`0x4c0` | **all `0x00000000`** even with the LO on the carrier (the AR8030 status bank carries a free-running timer, so this bank is not its counterpart) |
+| other live SoC blocks `0x60600000`/`0x60608000`/`0x60609000` | `0x60600014` and `0x6060001c` change on every read but are an ADC/counter (Q byte pinned near 0x85, small value range), the rest are slow status |
+
+Repeated with the LO on the carrier (5917) and off it (5914), and with the frame
+stretched to 88 % receive duty: identical. A live tap would change on every read
+regardless of signal, as `0x408` does.
+
+So the regression that mattered — the AR8030's tap registers — is not present in
+the AR9201's CPU-visible baseband block, and the offset-0x9d0 mapping of the status
+bank is wrong (that bank reads 0, while the AR8030's never would: it holds a 100 MHz
+timer). The earlier `iqprobe`/`tapscan`/`bbrate` negatives were right.
+
+## 5. Bring-up procedure (kept for AR8030-family hardware)
 
 Read `analysis/rtos-iq-hunt.md` §"Safety" first. `iqrecv` writes only `0x0d8`,
 `0x0a0`, `0x0a4` and restores them.
@@ -134,12 +163,17 @@ is carrier ± deviation, so at 11.2 MS/s keep the deviation ≤ 2.5 MHz.
 
 What decides it: the 15.734 kHz line tone in the FM output. `probe` reports the
 line frequency per candidate; a tap is proven only by a lock at 15.7 kHz (NTSC)
-or 15.6 kHz (PAL) with a burst amplitude above 0.02. Anything else is noise.
+or 15.6 kHz (PAL) with a burst amplitude above 0.02. Anything else is noise. On
+this hardware every candidate stayed at 0 % change, so the procedure never reached
+the decode step.
 
-## 5. What is still missing
+## 6. What is still missing
 
-- **Hardware confirmation of the tap.** Everything downstream is ready; the map
-  above is the one inference left.
+- **A raw-sample path on the AR9201.** The tap is ruled out (section 4). What is
+  left would be a BB register that enables a sample path only when the *measurement*
+  step runs, or a DMA request line the CPU could trigger; both would need a
+  bit-sweep on live hardware with a power-cycle budget (the documented sweeps over
+  the whole block found no effect on the gain loop and cost hangs).
 - **Audio.** The FM audio subcarrier (5.5/6.0 MHz) is above the tap rate at
   11.2 MS/s; it needs the 22.4 MS/s mode (DMA path) and a second demodulator.
 - **DMA tap reads.** The AR9201's AXI DMA (`0x60620000`) could reach the AR8030
