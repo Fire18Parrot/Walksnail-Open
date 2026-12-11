@@ -170,6 +170,13 @@ Three last internal levers, all measured on the live goggles:
 | AGC "mirror" words `0x608`/`0x60c` (values differ from `0x408`/`0x40c`) | they change at **exactly the same instants** (median offset 0.00 µs, union 64 k/s vs 52 k/s each). No extra samples. |
 | SoC clock field `0x60630008[1:0]` (the only clock field that affects the gain loop) | stock code 2 = **5.33 µs** (fastest); code 3 = 11.16 µs (half rate); codes 1 and 0 stop the loop. Never tried before (the earlier sweep went 2→1 only). |
 
+One more candidate, tested the same day: the SoC's ADC block (`0x60600000`) has two words that change on
+100 % of reads, `0x60600014` (a 16-bit value ~0x8400) and `0x6060001c` (11-bit) — a magnitude/phase-looking
+pair. Captured at three LOs (5917 on the carrier, 5500 empty, 5927 at +10 MHz): **identical distributions**
+(mag 33793 ± 592 with the full 0x8000–0x87ff range, phase uniform) and a white phase step on all three.
+It is an SoC ADC/counter, not the radio. The same is true of every fast-changing word in the whole
+accessible map: the only register that follows the signal is the AGC.
+
 So the AGC's 256-sample / 5.33 µs window is the fastest detector in the chip, and the box
 filter makes it information-limited to ~94 kHz (12 samples per line). Nothing above it exists
 internally.
