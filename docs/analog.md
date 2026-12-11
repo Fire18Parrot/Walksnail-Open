@@ -89,6 +89,34 @@ frame entry's type (`0x040`–`0x05f`) or a receive-slot duration above `0x8000`
 radio until a power-cycle. Never reboot the goggles with the `reboot` command (it crashes on
 this device); power-cycle them.
 
+## Raw I/Q path (full resolution, colour)
+
+The AGC path above cannot do better than ~12 samples per line: it is the gain
+loop's bandwidth. The radio's *sample tap* is a different path. The AR8030
+(Caddx Ascent / ArtLynk) is the same radio family and exposes the newest complex
+sample of each receive chain in a register; `AnalogAscention` decodes full
+analog video, with colour, from it. The AR9201 baseband has the same blocks, and
+its firmware is the same vendor code base, so the same receiver is being ported:
+see [ar9201-analog-iq.md](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/analysis/ar9201-analog-iq.md)
+for the register mapping (user words `0x150+8k`, status bank `0x460..`, tap
+candidates `0x4a8`/`0x4a4`) and the bring-up procedure.
+
+The software is in [`tools/analog/`](https://github.com/Fire18Parrot/Walksnail-Open/tree/main/tools/analog):
+`iqlib.h` (FM discriminator, sync, NTSC colour), `iqrecv` (runs on the goggles:
+`probe` finds the tap, `live` decodes to the screen, `rec` dumps raw I/Q) and
+`iqtest` (PC bench: synthesise NTSC -> FM -> 8-bit I/Q, decode, score).
+
+![Raw I/Q decoder on a synthetic NTSC signal](images/analog-iq-demo.gif)
+
+*The raw-I/Q decoder on a synthetic 75 % colour-bar signal, FM-modulated and
+quantised to 8-bit I/Q the way the tap presents it (not a hardware capture —
+the tap still has to be confirmed on the goggles).*
+
+**Status.** The decoder is written and tested offline (colour bars, NTSC, line
+lock from the signal itself; `iqtest test` scores RMSE 9–17/255 at 11.2–22.4
+MS/s). The remaining step is one `iqrecv probe` run on the goggles: a lock at
+15.734 kHz with a colour burst proves the tap.
+
 ## Research log
 
 The full story, including what did not work, is in
