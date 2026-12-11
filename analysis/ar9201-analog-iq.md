@@ -160,6 +160,20 @@ results, not samples. The AR8030 tap addresses (`0x4a4`/`0x4a8`) never changed i
 So the negative is not "the stock firmware wouldn't let us": with the firmware under our control
 there is still no register that carries the ADC stream. The read port is not in this silicon.
 
+## 4c. Can any detector be made faster? (2026-12-11, hardware)
+
+Three last internal levers, all measured on the live goggles:
+
+| lever | result |
+|---|---|
+| sweep **energy** detector (`0x528`), step duration `0xb0` shortened | the word changes **once per 7 ms frame** (4 changes in 30 ms); shortening `0xb0`/`0xb4` stops it. It is a per-frame scan result, not a detector. |
+| AGC "mirror" words `0x608`/`0x60c` (values differ from `0x408`/`0x40c`) | they change at **exactly the same instants** (median offset 0.00 µs, union 64 k/s vs 52 k/s each). No extra samples. |
+| SoC clock field `0x60630008[1:0]` (the only clock field that affects the gain loop) | stock code 2 = **5.33 µs** (fastest); code 3 = 11.16 µs (half rate); codes 1 and 0 stop the loop. Never tried before (the earlier sweep went 2→1 only). |
+
+So the AGC's 256-sample / 5.33 µs window is the fastest detector in the chip, and the box
+filter makes it information-limited to ~94 kHz (12 samples per line). Nothing above it exists
+internally.
+
 ## 5. Bring-up procedure (kept for AR8030-family hardware)
 
 Read `analysis/rtos-iq-hunt.md` §"Safety" first. `iqrecv` writes only `0x0d8`,
