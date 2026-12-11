@@ -3,6 +3,8 @@ layout: page
 title: Walksnail-Open
 ---
 
+<p align="center"><img src="images/logo/walksnail-open-logo.svg" alt="Walksnail-Open logo" width="112" height="112"></p>
+
 Walksnail-Open is reverse-engineering and open-firmware work for the **Walksnail
 Avatar HD Goggles V1** (Fat Shark Dominator HD), built around the Artosyn
 **AR9201** SoC.
@@ -77,3 +79,9 @@ and leaves the boot chain intact. The **full image** path also replaces the
 documented with the stock recovery image and a readback check. A bad QSPI write
 can still leave the goggles unbootable, and a bad `uboot0` write is the riskiest
 step.
+
+## Community and contact
+
+Questions, results from your own goggles, or want to help? Join the
+[Discord](https://discord.gg/EjU3ak7sn) or email
+[cynyxaerospace@gmail.com](mailto:cynyxaerospace@gmail.com).

@@ -3,6 +3,10 @@ description: Reverse engineering and open firmware for the Walksnail Avatar HD G
 theme: minima
 markdown: kramdown
 github_username: Fire18Parrot
+email: cynyxaerospace@gmail.com
+discord_url: https://discord.gg/EjU3ak7sn
+logo: /images/logo/walksnail-open-logo.png
+image: /images/logo/social-preview.png
 show_excerpts: false
 header_pages:
   - index.md

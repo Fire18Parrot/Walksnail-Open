@@ -277,3 +277,9 @@ These are absolute offsets for U-Boot's `qspi update`; it does not add
 - Menu flicker is the stock UI repainting its OSD over the menu.
 - Disable a plugin at boot:
   `/local/plugins/pluginctl disable webui` (or `modmenu`).
+
+## Getting help
+
+Stuck on a step? Ask on the [Discord](https://discord.gg/EjU3ak7sn) or email
+[cynyxaerospace@gmail.com](mailto:cynyxaerospace@gmail.com). Include your
+firmware version and the exact output you see.

@@ -1,4 +1,14 @@
-# Walksnail-Open
+<p align="center">
+  <img src="docs/images/logo/walksnail-open-logo.svg" alt="Walksnail-Open logo" width="128" height="128">
+</p>
+
+<h1 align="center">Walksnail-Open</h1>
+
+<p align="center">
+  <a href="https://fire18parrot.github.io/Walksnail-Open/">Website</a> ·
+  <a href="https://discord.gg/EjU3ak7sn">Discord</a> ·
+  <a href="mailto:cynyxaerospace@gmail.com">cynyxaerospace@gmail.com</a>
+</p>
 
 Reverse engineering and open firmware work for the **Walksnail Avatar HD
 Goggles V1** (Fat Shark Dominator HD), which uses the Artosyn AR9201 SoC.
@@ -153,3 +163,8 @@ patched kernel and U-Boot are built with `tools/patch-kernel-root.py` and
 
 Verified boot is left intact. Only the `userapp0`/`userapp1` JFFS2 partitions
 are written, from U-Boot, with the stock recovery image available.
+
+## Community and contact
+
+- Discord: <https://discord.gg/EjU3ak7sn>
+- Email: [cynyxaerospace@gmail.com](mailto:cynyxaerospace@gmail.com)
