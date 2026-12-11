@@ -1171,6 +1171,9 @@ words.
 
 - **`0x60634000` is a clock-enable register.** Stock `0x100`; `ar_bb_init` sets bit 8 (baseband)
   first thing. Only bits 0–9 are writable. Writing `0x3ff` is harmless to the running system.
+  (Correction, 2026-12-10: bit 8 is indeed written on the BB-init path (`FUN_8a0775fc`), but the
+  rest of `0x60634xxx` is the **video VPU** clock block, not the radio — see *Overclocking the
+  baseband sample clock*.)
 - With `0x3ff` set, reads of `0x606a0000`–`0x606affff` (all 16 pages) change from a whole-SoC hang to a
   clean bus error. `0x60634004`/`0x60634008` (3-bit fields, stock 4: dividers, not resets) cleared or
   set, and every off bit in the block-enable words `0x60630000`–`0x6063001c` switched on (one word at a
@@ -1184,3 +1187,541 @@ words.
   camera/video cluster, where the CEVA DSPs are controlled from `0x64570000` (`ar_dsp_bootup`: sys
   `+0x302c` enable, `+0x3020 + core*0x100` reset). The V1 has no DSP firmware, and nothing routes radio
   samples there.
+
+## Overclocking the baseband sample clock (2026-12-10)
+
+Idea: the 5.33 µs AGC window is 256 samples at 48 MHz, and no baseband register shortens it, so the
+remaining lever is the sample clock itself. Question: is there a SoC register that feeds the
+baseband ADC sample clock?
+
+**Result: no.** Every candidate in the SoC clock controller (`0x60630000` block) and the adjacent
+`0x60634xxx` block was measured or ruled out: `0x60634xxx` turned out to be the video VPU clocks,
+the loader programs only GPIO pads, the RTOS clock framework has no ADC clock id (and its DT node
+is absent), and the only SoC field that touches the gain loop at all stalls it. The sample clock is
+internal to the AR9201 baseband. Data below.
+
+Tool: `work/rtos-exp/pktcap/clkagc.c` (new). Pins the RX LO like bbsweep, writes one candidate value
+to a target register (mmap, like devmem — `/dev/mem` pread/pwrite EFAULTs here), measures the gain
+loop for 100 ms (identical grouping/median to bbsweep), restores the original value and verifies
+readback, and prints `@ADDR=VAL orig` before every write so a hang is attributable. After the
+incident below it refuses any target outside the clock controller (`0x60630000`–`0x60635ffc`,
+4-byte aligned). Stock baseline with the VTX live at that point: **med 5388 ns** (up 3765–4913 per
+100 ms); re-baselined at 5340–5348 ns for the later sweeps.
+
+### First attempt: `0x60634004`/`0x60634008` — no effect (block later ruled out as video)
+
+Writes to `0x60634004` read back as the low 3 bits only, so the field is bits 2:0 (stock 4). Each
+row: value written, readback, median gain-update interval in ns.
+
+| value | readback | med (ns) | verdict |
+|---|---|---|---|
+| (stock 4) | — | 5388 | baseline |
+| 1 | 1 | 5388 | no change |
+| 2 | 2 | 5384 | no change |
+| 3 | 3 | 5384 | no change |
+| 5 | 5 | 5388 | no change |
+| 6 | 6 | 5388 | no change |
+| 7, 0 | — | not measured | run interrupted, see below |
+
+`0x60634008`: the low bits are read-only (writes did not take effect). The run died on the incident
+below before values 7/0 and the rest of `0x60634008` were measured; static analysis afterwards ruled
+the whole block out (next subsections), so completing the table was not worth another power-cycle.
+
+### Incident: mistyped argument → write to physical `0x7` → SoC hang
+
+The first sweep command carried a duplicated `0x60634004` token, which shifted the (address, value)
+pairs. The tool executed exactly what it was given: it wrote `0x60634004` into `0x60634004` (harmless:
+readback `0x4`, restored), then attempted an **unaligned word write to physical `0x7`** (original
+value `e59ff014`, an ARM instruction encoding — plausibly the exception-vector/boot alias region).
+The SoC hung immediately: SSH and RNDIS gone, ping 100 % loss. Power-cycle required.
+
+Lessons applied: `clkagc` now validates every target (4-byte aligned, clock-controller range
+`0x60630000`–`0x60635fff` only, everything else refused), and long argument lists get counted before
+running. The write itself is RAM-only state; a power-cycle restores the region.
+
+### `0x60634xxx` is the video VPU clock block (2026-12-10)
+
+After the power-cycle the block was identified from the RTOS exports instead of being swept further:
+
+- `FUN_8a1dbb60` writes `0x6063400c = 0x124bfff` (PLL trim; matches the live value) and is called
+  from `FUN_8a1ff328` alongside `ar_video_hevc_boot_vpu`/`ar_video_avc_boot_vpu`.
+- `FUN_8a1dc0e8` (the `ar_video_avc_power_on` path) writes `0x60634010`; `FUN_8a1dc774` writes
+  `0x60634014`; `FUN_8a039c24` RMWs `0x60634018` through the same divider setter `FUN_8a016dc8`
+  that `ar_video_hevc_exe_change_clock`/`_clock_gate` use for the VPU clocks.
+- **No RTOS function writes `0x60634004` or `0x60634008` at all** — they are boot-default VPU
+  dividers, which is why every value read back but changed nothing.
+- The earlier "baseband clock enable" framing for this block was wrong (the `0x60634000` bit-8
+  caveat above is the only radio-side use).
+
+**[C] `0x60634xxx` does not feed the radio sample clock.**
+
+### Loader: pads only, no radio clocks (2026-12-10)
+
+Lead 2 from the old list — the loader's `sdc_pll_state`/`bb_state` tables — is closed. The loader
+(`work/gnd_extracted/loader.bin`, ARM payload at file offset 0x40 → VA `0x30010000`) was swept for
+MMIO writes with capstone (`work/rtos-exp/pktcap/ldr_recs.py`, `ldr_sdc.py`; note capstone linear
+sweeps misalign at literal pools — function boundaries verified via raw-word hexdump + BL targets):
+
+- **Full census: only 15 words in `0x606xxxxx`.** The loader never touches `0x60634xxx`,
+  `0x60680xxx` or `0x60636xxx` — no radio or video clock programming at all.
+- **The record writer at `0x300123ec` is fully decoded:** 12-byte records (bank, index, reg_idx,
+  shift, width, value), read-modify-write of the field `[shift, shift+width)` into
+  `reg_table[reg_idx]`, bound 0x31 = 49 records. The record table at `0x3003e530` holds 49 valid
+  records writing only `0x60633110`/`0x60633114` — GPIO pad mux/drive. The ~62 state names at
+  `0x3003d46c` (including `sdc_pll_state`, `bb_state`) have no code references: vestigial debug
+  strings.
+- **`0x60630034` lead closed** (SDHCI): the function at `0x3002570c` (50 MHz literal at
+  `0x300257d4`) is only called from a no-op stub and has no pointer refs. The live value
+  `0xffffc007` matches that dead path's reset default.
+- The loader's ADC-block leaf fn `0x30012130` writes pad `0x6063304c = 0x0691a468` and the
+  `0x60632000` ADC block (`+0xa8 = 0xe0`, `+0x40 = 0xc0`, `+0x38 = 0`). The RTOS has zero
+  references to `0x60632000/038/040/054/0a8`, and the live values differ (`0x60632038 = 0x6`,
+  `0x60632040 = 0x8c`, `0x606320a8 = 0xe0`; captured with `memprobe`, `/tmp/opencode/clk/adc_cap*.txt`)
+  → the BB firmware/auto-calibration reprograms that block after boot. It is not a boot-time
+  sample-clock setting we can borrow.
+
+### RTOS clock framework: no ADC clock id, DT node absent (2026-12-10)
+
+- `ar_clk_init` (`0x8a0177cc`) parses the DT node compatible `artosyn,clock-setting`
+  (`s_artosyn_clock_setting_8a403494`) into a 20-slot rate table at `0x8a49fa54` (0x50 bytes,
+  zeroed first), and returns early leaving the table empty when the node is missing. **The node is
+  not in any embedded DTB**, so the clock tree runs at hardware/loader defaults and no rate is
+  programmed for any radio clock.
+- The divider setter `FUN_8a016dc8` was fully decoded — the authoritative clk_id → register/field
+  map (`work/rtos-re/export/func/8a016dc8.c`). Field values are divider **codes**: lower code =
+  faster. **There is no explicit ADC/radio clk_id in it.**
+- The `0x60632a30/a34` + `0x6063213c/144` PLL-synth cluster is the **I2S sensor clock**
+  (`ar_clk_set_i2s_clock_for_sensor`, `set_i2s_MCLK_2803`, fractional PLL/scaler `FUN_8a017a58`),
+  and `rt5633_adc_enable` (`0x8a1a9c58`) is the Realtek audio codec over I2C. The `0x60632xxx`
+  block leans audio/I2S, not the radio IQ ADC.
+
+### `clkagc` minimal-step sweep: every writable divider field, one code faster (2026-12-10)
+
+With the SoC map exhausted by static analysis, the hardware check was a minimal-step sweep: for
+each writable divider field in the `FUN_8a016dc8` map, write exactly one divider code faster than
+stock (`stock_code − 1`, one step at a time per the ≤25 % rule — a hang would mean that value is
+the limit). Only codes the firmware itself uses were written. 11 candidates; each write is a full
+32-bit word constructed as `(stock & ~mask) | (code << shift)` with asserts
+(`/tmp/opencode/clk/gen_min.py`; an earlier generator bug that clobbered whole registers was caught
+before any write). A no-op sanity run (stock word written back) confirmed the recipe first: med
+5348, VTX locked, gain loop running. The sweep ran with the VTX live at LO `0x8888c862`; base med
+5344 ns, final base med 5340 ns — **no hang, every write read back and restored**:
+
+| # | field (clk_id) | code | readback | med (ns) | verdict |
+|---|---|---|---|---|---|
+| — | base | — | — | 5344 | — |
+| 1 | `0x60630000`[3:0] (`0xffff0001`) | 9→8 | ✓ | 5348 | none |
+| 2 | `0x60630000`[10:8] (`0xffff0002`) | 2→1 | ✓ | 5348 | none |
+| 3 | `0x60630004`[2:0] (`0xffff0003`) | 2→1 | ✓ | 5344 | none |
+| 4 | `0x60630004`[10:8] (`0xffff0004`) | 4→3 | ✓ | 5344 | none |
+| 5 | `0x60630004`[18:16] (`0xffff0005`) | 4→3 | ✓ | 5340 | none |
+| 6 | `0x60630004`[26:24] (`0xffff0006`) | 5→4 | ✓ | 5340 | none |
+| 7 | `0x60630008`[3:2] (`0xffff000e`) | 1→0 | ✓ | 5340 | none |
+| 8 | `0x60630008`[1:0] (`0xffff000d`) | 2→1 | ✓ | **0 (up 1)** | **gain loop stalls** |
+| 9 | `0x60630038`[5:4] (`0xffff000a`) | 2→1 | ✓ | 5340 | none |
+| 10 | `0x60630038`[13:12] (`0xffff000b`) | 3→2 | **rb = orig** | 5340 | write ignored |
+| 11 | `0x6063003c`[4:2] (`0xffff0009`) | 1→0 | ✓ | 5340 | none |
+| — | base | — | — | 5340 | — |
+
+(`0x60630010`[3:2], clk `0xffff0008`, was skipped: stock is already code 0, the fastest.)
+
+Two findings:
+
+- **Every field that accepts a write leaves med at 5340–5348 ns — identical to baseline.** No SoC
+  clock-controller divider speeds up the AGC loop. `0x60630038`[13:12] ignores writes entirely
+  (readback = original): stock code 3 is a hardware reset default the firmware never touches (it
+  only uses 0/1/2).
+- **`0x60630008`[1:0] (clk `0xffff000d`) code 1 stalls the gain loop** — `up 1 med 0`, reproduced
+  in two independent runs (the 100 ms sweep above and a 60 s re-run
+  `./clkagc 0x8888c862 60 0x60630008 0xfffffff5`), recovering instantly on restore (base med 5340
+  both times). So it is a real RX-critical clock field, but its only non-stock value freezes the
+  loop rather than accelerating it. **Not an overclock lever.**
+
+### Conclusion: the sample clock is internal to the AR9201 baseband
+
+Stacking the evidence:
+
+- bbsweep: ~1600 baseband register trials (`0x10c`–`0x1f4` and friends), the update period never
+  changed; 5.333 µs = 256 samples at 48 MHz looks fixed in hardware.
+- `0x60634xxx` = video VPU clocks; no RTOS writer exists for the divider fields tried.
+- Loader: 15 MMIO words total, GPIO pads only; `sdc_pll_state`/`bb_state` are vestigial strings.
+- RTOS: no ADC clk_id in the divider map; the `artosyn,clock-setting` DT node is absent; the
+  `0x60632xxx` PLL cluster is I2S/audio; the loader's ADC-block writes are reprogrammed by the BB
+  firmware after boot.
+- `clkagc`: all 11 writable SoC divider fields, one code faster — no period change anywhere; the
+  single loop-affecting field (`0x60630008`[1:0]) stalls it.
+- Architecture: the V1 baseband is an **AR9201 with its own register block** (`BB+0x…`; the SoC-side
+  window `0x60680600`–`0x60680fff` is never read on hardware), separate from the SoC clock tree.
+  The radio's sample clock and AGC timers live there, behind the BB firmware.
+
+**Highest stable setting: stock.** There is no faster sample-clock setting reachable from the SoC;
+the AGC period stays at ~5.34 µs (48 MHz × 256 samples) at every candidate. Since no overclock was
+achieved, there is no picture to verify with `avlive` — that stays a separate follow-up at the best
+LO offset, independent of this track.
+
+**[C] Negative result, well-supported.** The remaining path to a faster gain loop would be inside
+the AR9201 BB firmware itself (or a BB register the bbsweep safety rules exclude), which is out of
+scope for SoC-side MMIO work.
+
+### RTOS firmware review: where could the gain-loop rate be set? (2026-12-10, static only)
+
+- **[C] The RTOS never programs the gain-loop timing.** Its AGC code only reads the gain words
+  (`0x408`–`0x410`, each chain's gain is the sum of two byte fields) and sets policy: target/gear
+  (`0x18c` byte 0, near/far), the "aagc rssi gain" fields in `0x128`/`0x12c` (two presets), and
+  config-file thresholds (`agcThdL/H`, `agcAvgCnt`, `BlockAgcThresh`, `agcSwitchThresh`) that steer
+  host-side decisions, not the hardware window. `0x320`/`0x324` are written from the link's hash ID,
+  not AGC.
+- **[C] Never-tested territory: BB `0x200`–`0x3ff`.** `bbsweep` only covered `0x10c`–`0x1f4`. The
+  boot table writes 124 words here (`0x200`/`0x300` look like page headers, `0x284`/`0x28c`
+  `5d5c5b5a` look like gain tables, `0x260`–`0x270` like threshold ladders); 29 of them are also
+  changed at runtime (`208 21c 230 274 27c 288 304 308 310 318 320 324 32c 330 338 33c 340 344 348
+  34c 350 354 368 36c 370 37c 38c 390 394`). Static candidates for a "256 samples" field (a nibble of
+  8 or a 9-bit 0x100; `308`/`340` are DMA addresses, not candidates): `218 250 254 25c 264 268 288 290 2a8 2ac 2b4 2bc 2d0 304 308 310 314 31c 330
+  340 348 354 358 364 368 36c 37c 3d0`. Full list: `work/rtos-re/bb_p23_init.txt`.
+- **Ready to run (needs the goggles):** `tools/analog/p23sweep.sh PIN [MS] [SKIP]` runs `bbsweep`
+  with `BBSWEEP_P23=1` over `0x200`–`0x3ff`: the 26 candidates first, then the other boot-table words,
+  runtime-written words last. Refused: page headers `0x200`/`0x300`, DMA buffer addresses
+  `0x308`/`0x340`, link hash ID `0x320`/`0x324`. Same metric: gain update period. If nothing there either,
+  the window is fixed silicon and ~12 samples/line is final.
+
+### Hardware results, 2026-12-10 evening
+
+- **[C] `p23sweep` over BB `0x200`–`0x3ff`** (102 words, 3,248 single-bit trials at 30 ms, log
+  `work/rtos-exp/slope/p23sweep_run2.log`; the first run hung the SoC somewhere after `0x31c` bit 16,
+  log lost, the resumed run did not hang): **the gain-loop median stayed at 5.36 µs in every trial.**
+  The one flag, `0x3f8` bits 6/23 ("fast" 63 vs 5), was noise: repeated at 200 ms the baseline
+  itself scatters 26–72.
+- **[C] No second timer in `0x400`–`0x5fc`** (`tools/analog/wordph.c`, every word read against
+  `0x408` for 40 ms with the LO pinned): only the gain words change; their off-phase changes are
+  other chains' bytes of the same update.
+- **[I] RX bandwidth code** (bits 24–26 of `0x150/0x158/0x160/0x168`, stock 4): the firmware's RX
+  slot-time table (`phy_slot_rx_time`) gives code 5 half the slot length of code 4 (`0x0a4` upper
+  `0x22f2` vs `0x4373`), so 5 = twice the bandwidth. `tools/analog/bwtest.sh` set code 5 and
+  pulsed the BB reset (`BB_CTRL` bit 0, as `phy_system_reset`): the code held, but the gain loop
+  only slowed (median 10.6–15.6 µs between changes), recovering on restore. Partial switch only:
+  the firmware's full path (`slave_capture`: slot times, TX bandwidth, RF-chip setup, slave reset
+  hold/release) was not reproduced. The full test is `rtcmd slave capture ...` with bw 5.
+- **[C] Full firmware bandwidth switch: no faster AGC.** `rtcmd slave capture 1 5927 5 6 4 5 0 0 0 0`
+  (args: band, freq, slot bw, trx mode = `0x150`[18:16], `0x150`[2:0], `0x150`[13:11], 4 mac bytes;
+  stock band 1, bw 4) switched the radio for real: `0x0a4` = `0x22f2` (half the RX slot), `0x150` =
+  `0xB506A8C4` (bw 5, bit 31 set and held for minutes without the earlier freeze), log
+  `slot_bw 5, get bw 5`. `slave capture end` did not restore it (power-cycle). `tools/analog/gainhist.c`
+  (interval histogram of the four-chain gain sum, 300 ms, `work/rtos-exp/slope/bwcapture.log`): peaks at
+  5.2, 10.3, 15.3, 20.5 µs and nothing at 2.67 or 8.0 µs. **The AGC window stays ~5.2 µs at double
+  bandwidth**: it is fixed in time, not 256 samples of a clock that follows the bandwidth. With the
+  register sweeps, the clock-divider sweep and this, every software lever on the update rate is now tested.
+- **[C] RF chip registers: no effect on the AGC rate.** The RF chip's 128 boot values come from
+  `/local/factory/baseband/bb_factory_cfg.json` (`bb_rf_config/rf8003s_init_reg`; the same file holds the
+  baseband modes: `slot_bw` 4 = 20 MHz stock, 5 = 40 MHz). `tools/analog/rfsweep.sh` flipped every bit of
+  RF chip 0's registers `0x01`–`0x7f` except `0x40` (1,008 trials via `rtcmd write_rf_reg 0`, writes
+  verified by readback, each restored), timing the gain updates with `gainhist` (SUMMARY): the median
+  stayed at ~5.1–5.4 µs with no counts at 2.7/8.0 µs, and the loop never even slowed or stopped
+  (`work/rtos-exp/slope/rfsweep.log`, `tools/analog/rfsweepan.py`). The AGC window is set inside the
+  AR9201 baseband and no register, boot config or mode reachable from software changes it.
+- **[C] Never-swept baseband words, part 1** (`BBSWEEP_P0=1 bbsweep`, log `work/rtos-exp/slope/p0sweep.log`):
+  `0x060`–`0x09c`, `0x0a8`, `0x0ac`, `0x0b8`, `0x0bc`, `0x0c4`, `0x0c8`, `0x0cc`, `0x0fc`: no trial below the
+  5.33 µs median. `0x060` bits 12–14 and `0x0b8` bits ≥ 20 stall the loop (recovering on restore).
+  **`0x104` bit 0 stops the gain loop until a power-cycle** (restoring the bit does not restart it); bbsweep
+  now skips it. `0x104` bits 1–31, `0x108`, `0x128`, `0x12c`, `0x1a4`, `0x1fc` were measured with the
+  loop already dead: to be redone.
+- **[C] Never-swept baseband words, part 2** (after a power-cycle; `work/rtos-exp/slope/p0sweep2.log`):
+  `0x104` bits 1–31, `0x108`, `0x128`/`0x12c` (the aagc preset words), `0x1a4`, `0x1fc`: 191 trials, none
+  below the 5.36 µs median, no counts at 2.7 µs. (The `0x1a4` "faster" flags come from a bad baseline
+  sample: 17 updates in that window, every trial after it back at 5.36 µs.) Only slowdowns: `0x12c` bits
+  28/29/31 and `0x1fc` bit 20 (one update in two missed, so 10.2 µs). The loop was healthy at the end.
+  Every baseband word that software can safely write has now been bit-swept.
+- **[C] Frame program `0x040`–`0x05c`, first pass** (`BBSWEEP_FP=1`, `work/rtos-exp/slope/fpsweep.log`).
+  Live values differ from boot: `0x040`=`33765117`, `0x044`=`00803576`, `0x048`=`14140000`,
+  `0x054`=`00200000`, the rest 0. `0x040` bits 0–2 ran at the normal 5.36 µs; **`0x040` bit 3
+  (`…5117`→`…511f`) stopped the gain loop until a power-cycle**. Every later trial was measured on a dead
+  loop. bbsweep now skips that bit and, with `BBSWEEP_STOPDEAD=1`, stops at the first bit that kills the
+  loop and prints the SKIP to resume from.
+- **[C] Frame program, stopped.** After a power-cycle, `0x040` bit 4 (`…5117`→`…5107`) also killed the
+  loop for good (`fpsweep2.log`). The firmware only ever writes `0x040` from a small set of byte codes
+  (`76 35 33 17 53 51 31 80 79 00`: values `33765117`, `35765117`, `35763176`, `53173176`, `33763576`,
+  `53173576`, `00803376`, `00805317`, `33803576` capture, `35765317` bb_ctl, `35767976` golden mode). These
+  are per-slot TDD state codes, not timing values. Any byte outside that vocabulary hangs the state machine
+  until a power-cycle, so bit sweeping here costs one power-cycle per trial and cannot reach a new AGC rate.
+  The capture-mode schedule was already measured (5.2 µs). Golden mode (`ar_bb_goden_mode_open`) is a
+  factory fixed-frequency RF test, also off the AGC path. **Conclusion: the ~5.3 µs AGC update period is
+  fixed in the AR9201; no register, boot config, RF setting or frame schedule reachable from software
+  changes it.**
+- **[C] Golden mode and reset-latched settings.** Golden mode is the factory key
+  `goden_config/enable` in `bb_factory_cfg.json` (0 on this unit); `ar_bb_dev_open` then calls
+  `ar_bb_goden_mode_open(1)` in place of the normal link setup: fixed RF 5882.5/5880 MHz, RF reg 0x66=0x15,
+  `0x0c0`[1:0]=2, frame program `35767976`, `0x060`=`66006644`, `0x0b8`=`3001023b`, `0x0bc`=`786f`,
+  `BB_CTRL` `7f090201`→`7f090200`. Replayed live: **the gain loop stops entirely** (a fixed-gain test mode).
+  **A baseband reset pulse (`BB_CTRL` bit 0 high then low) revives a stopped gain loop**, so loop-killing
+  bits no longer need a power-cycle. `bbsweep` `BBSWEEP_RESET=1` pulses the reset after every flip and every
+  restore, to catch settings the chip latches only at reset. `BB_CTRL` bits 1–31 under that mode
+  (`rstsweep_ctrl.log`): nothing faster than 5.34 µs; bits 1, 2, 4, 19 stop the loop while set.
+- **[C] Reset-latched sweep, first part (`rstsweep_all*.log`): `0x040`–`0x074`, ~440 trials, nothing faster
+  than 5.34 µs.** The later "random" loop deaths were not caused by single bits. **The radio RTOS crashed**
+  partway through: `ar_logcat` shows `crash at=<0x8a06dc48>`, a data abort on a NULL pointer (lr
+  `0x8a068f5c`, in the MAC data task near `mac_data_ap_init`). That is most likely the MAC task tripping over
+  a baseband reset it didn't expect. After that no reset revives the gain loop, and `rtcmd` stops answering
+  until a power-cycle. So reset-after-every-flip sweeps carry a real chance of crashing the RTOS after a few
+  hundred resets. Watch for the crash line rather than reading dead loops as kill bits.
+- **[C] Reset-latched sweep, second part (`rstsweep_b.log`): `0x078`–`0x36c`, 160 words, 5,101 trials, with a
+  baseband reset after every flip and every restore: nothing faster than 5.33 µs, no RTOS crash.** Bits that
+  stop the loop even after a reset (dead twice): `0x100` bits 1/2/4/19, `0x104` bit 1, `0x11c` bits 28–31,
+  `0x124` bit 7, and a few more (see `KILL` lines). **`0x370` bit 0 with a reset froze the whole goggles**
+  (USB network gone, power-cycle needed). `0x370`–`0x3fc` remain untested with resets.
+- **[C] Reset-latched sweep, last part (`rstsweep_c.log`): `0x370`–`0x3fc`, 1,151 trials, nothing faster;
+  the loop was healthy at the end.** Together with the earlier parts, every sweepable baseband word in `0x000`–`0x3fc` has now
+  been bit-swept both live and with a baseband reset after each flip (~6,700 reset trials): the 5.33 µs AGC
+  period never moved.
+- **[C] RF chip 1 (second AR8003S, `rtcmd write_rf_reg 1`, writes verified as `value2` readback):
+  1,008 single-bit trials over registers `0x01`–`0x7f` except `0x40`, values from `rf_live_chip1_stock.txt`
+  (`rfsweep_chip1.log`): nothing faster, median 5.12 µs throughout; only reg `0x7d` bit 5 thinned the
+  updates. Neither RF chip affects the AGC period.**
+
+### Outside the baseband: PLLs (2026-12-10, late)
+
+- **Linux clock tree** (`/sys/kernel/debug/clk/clk_summary`): fixed-rate dummies only (300/150/24 MHz),
+  so Linux programs no PLL and exposes no radio clock.
+- **SPL** (`/dev/mtdblock*` read-only; same image as `gnd_extracted/loader.bin`, payload VA `0x30010000`)
+  programs the PLLs. **CA7 PLL at `0x60610000`** (fn `0x30011dfc`): control word `+0` = `0x08006400`,
+  multiplier in bits 15:8 (0x64 = 100 → "CA7 1 GHz"), post-divider `+0x28`[4:0]; sequence: set bits
+  27/26 and 24 (bypass), write the multiplier, wait ~1000 loops, clear 24 then 26. A second identical
+  block sits at `+0x80`. **CEVA DSP PLL at `0x64570000`** (fn `0x30011fbc`, same layout, 50 → 500 MHz). The NOC PLL
+  routine prints via an indirect string and was not located.
+- **`tools/analog/plltest.c`:** replays that sequence live on `0x60610000`, times the AGC with `gainhist`,
+  restores. Multiplier 90 (−10 %): Linux CPU loop 167 → 185 ms (+11 %, so the change is real), AGC
+  median 5.12 µs unchanged. Multiplier 110 (+10 %): AGC 5.12–5.38 µs, no speed-up. Restores were exact
+  and the goggles stayed up. **[C] The A7 PLL does not clock the AGC.**
+- Why everything misses: the 40 MHz bandwidth mode kept the 5.2 µs window, so the window is a fixed-time
+  counter on a reference clock (likely crystal-derived), not tied to the sample rate or any PLL we can reach.
+- **CEVA PLL `0x64570000`** (readable, control `0x08003200`, multiplier 50; `plltest_ceva.log`): multiplier
+  45 (−10 %) and 55 (+10 %). Both took effect: the Linux loop moved 172 → 191 ms and 179 → 163 ms, so this
+  PLL also clocks a shared bus/memory path. **AGC median 5.12 µs in every measurement.** Restores were
+  exact and the goggles stayed up. **[C] Neither reachable PLL clocks the AGC window.**
+- **[C] RF chip status registers are not a level tap.** `tools/analog/rfpoll.c` reads an AR8003S register
+  straight over the RF SPI controller (DesignWare SSI at `0x60681000`: CTRLR0 `0x47`, BAUDR 2000; chip
+  select = `BB_CTRL` bits 10:8, 5 = chip 0, 7 = chip 1, 2 = idle; same sequence as `rf8003s_spi_read`).
+  At the stock baud a read costs ~270 µs. The registers that change between dumps (`0x3d`, `0x66`, `0x6a`,
+  `0x6b`, `0x6d`–`0x6f`) hold still over 300 reads (`0x6a` = `0x38` every time; occasional 0/ff are bus
+  collisions with the RTOS). That makes them calibration/lock status. The firmware itself only ever
+  reads RF reg 0.
+- **[C] The four gain chains update on the same tick.** `tools/analog/chainph.c` timestamps each 16-bit
+  gain field (chains = `0x408` hi, `0x40c` lo, `0x40c` hi, `0x410` lo; `0x408` lo and `0x410` hi never
+  change). Delays from the most active chain (`0x410` lo, ~28k changes / 300 ms vs 0.3–1.7k for the
+  others) peak only at one poll loop (~1.5 µs, read-order artifact) and one period (~5 µs). No chain is
+  staggered, so interleaving them gives no extra samples.
+
+### Split tuning across the two RF chips (2026-12-10, late)
+
+Goal: chip 0 on one filter slope (−11 MHz) and chip 1 on the other (+9 MHz), so their gain difference acts as a
+balanced FM discriminator. VTX on 5917 MHz (NTSC); line tone measured per chain with `chainph` (`RAW=1`,
+LO-slot pins, `ALT=` in-capture toggling every 100 ms, `C0CLR=`, `PRE=`) and `linegate.py` / `altgate.py`
+(100 ms chunks gated on tone presence; the tone comes and goes over minutes, so back-to-back runs are unreliable).
+- Tone at the LO: 5906 and 5926 MHz give 40–90× noise on all four chains; 5917 (on carrier) and ±20 MHz little.
+- **Only slot `0x0d8` tunes the receive chains, and it tunes all four.** Toggling `0x0d0/0d4/0dc/0e0/0e4/0e8/0ec`
+  off-channel inside one capture changes no chain (ratios 0.75–1.6, uniform across chains).
+- **Chains pair up by RF chip:** clearing `0x0c0` bit 19 (set by `rf8003s_init` together with bit 18) stops
+  chains 0/1 (`0x408` hi, `0x40c` lo; values freeze) while chains 2/3 keep following `0x0d8`. Bit 18 alone has
+  no visible effect. Clearing bit 19 while holding `0x0d8` at 5906 and then moving it to 5926 does **not**
+  park chains 0/1 at 5906; they stay dead. Restored on exit; loop healthy.
+- The RF SPI protocol is 3 bytes: `0x80`/`0x00` (write/read flag), `reg<<1`, data, so the chip exposes only
+  128 registers. Every RTOS frequency setter (`0x8a095d90`–`0x8a095ea4`, `0x8a0962c0`) only encodes the PLL
+  word (`0x8a09584c`) and writes a baseband LO slot. **There is no software path that tunes one chip; the
+  baseband pushes the same LO word to both in hardware**, and the PLL word does not read back from either
+  chip's register file.
+- **Chip 1 register sweep (`tools/analog/pllsweep.c`, `pllsweepan.py`; `slope/split/pllsweep.raw`):** LO pinned at
+  5926 MHz, each chip 1 register written to `orig ^ 0xff` for 100 ms (rewritten every ms) against a 100 ms
+  normal phase. **Chip 1 = chains 2/3** (pair B). Writes to `0x06`, `0x0f`, `0x11`, `0x15`, `0x19`, `0x1b`
+  silence pair B only (`0x12` silences both pairs). Their read-back values (`00 00 c0 50 00 00`) are not
+  bytes of the LO word (`0x4444c462`), so they look like RX enable/gain controls, not the PLL. After the
+  `0x1b` trial, chip 1 stayed dead for the rest of the sweep even though every restore read back correctly.
+  Rewriting `0x0b=00`, `0x12=00`, `0x1a=80`, `0x1b=00` (the pre-sweep values) through `rtcmd write_rf_reg 1`
+  revived it (pair B SNR 2 → 47). **The PLL word is not in either chip's readable register file**, and no
+  candidate behaves like a frequency control. Split tuning would need the write-only PLL register addresses,
+  which neither the RTOS nor the readback exposes.
+- **Long-exposure still (`tools/analog/still_recon.py`, `slope/still/ev01–20.bin`, ~100 s of a static
+  scene):** samples binned by window start (1024 bins/line, ~72 per bin per row) and deconvolved per row.
+  The update times are not on a fixed grid (±0.5 µs jitter), so colour is unreachable, and even/odd line
+  splits are identical (no chroma leakage). The data also carry a timing ripple at 31 cycles/line, as strong
+  in sync/blanking as in the picture. Two independent halves agree only on that line-locked artifact, not on
+  row-specific detail, so the plain binned mean (a 5 µs-blurred image) is all that is trustworthy.
+  **Negative: no full-resolution still.**
+- **Independent static audit (Qwen, `work/qwen-agc/QWEN-AGC.md`, not told what was ruled out):** 32
+  candidates, all gain level / LNA switching / telemetry / TX power: `0x18c` byte 0 target, `0x188` bit 31
+  latch, `0x128`/`0x12c` presets, `0x144`–`0x14c` and `0x154+8k` per-chain bytes, `0x234` bit 6, the
+  software LNA loop (`avgCnt`/`agcThdL/H` in RAM, main-loop averaging), external LNA GPIO 144, RF regs
+  `0x35`/`0x45`. Every BB word it names lies in ranges already bit-swept for the update period. None
+  touches the update timing. Spot check: `auxiliary_test`'s timer callback (`0x8a04c758`) only logs a string.
+- **Decoder DMA buffers on an analog signal (`tools/analog/memsnap.c`, `slope/softbits/`):** the RX
+  de-interleave (`0x308` → `0x30170000`), LDPC/HARQ (`0x340` → `0x30140000`) and `0x301b0000` buffers,
+  10 × 128 KiB snapshots 200 ms apart in four states: RTOS searching, LO pinned 10 MHz above the analog
+  VTX (5927), 9 MHz below (5926 word), and an empty channel (5500). DMA pointers confirmed live. **Not one
+  byte changed** in any state, and the contents are byte-identical across states (stale data from an
+  earlier digital link; `0x30140000` is all zero). The decoder writes only after it detects a digital
+  slot, so an analog carrier never reaches DDR. Idea behind it: QPSK soft bits ≈ per-subcarrier FFT
+  values. **Negative.**
+- **Can the decoder be tricked into "seeing" a digital slot? (gate check):** `rx_br_end_isr` counts every
+  broadcast-frame-end interrupt at RTOS RAM `0x8a4ac868`. Read via `rtcmd read_reg` + `ar_logcat`: it stayed
+  at `0x4e595` (320,917, from earlier digital links) across 3 s idle/searching, 3 s pinned on the analog VTX
+  and 3 s on an empty channel. The hardware raises no receive interrupt at all without a real digital
+  frame, so the gate is the hardware frame detector, before any software threshold
+  (`slot_pwr_thresh` / `br_pwr_thresh` in `ce_crt_param` only act after it). Beyond it sits the FCH
+  decode (`fch_dec_isr`), whose CRC an analog carrier would also fail. No detector-threshold register is
+  known; finding one would take a bit sweep using this counter as the metric.
+- **Frame-detector sweep (`bbsweep` + `BBSWEEP_BRC=1`, `slope/detsweep/detsweep.log`), LO pinned at 5927:**
+  `0x060`–`0x0fc`: no flip moved the frame-end counter. At `0x100` bit 0 (kills the gain loop, "KILL")
+  the receiver changed state for good: from then on **`rx_br_end_isr` fires ~20×/s with no digital
+  transmitter** (counter rising during every later trial, and after the sweep with nothing flipped), and
+  the RX de-interleave DMA buffer `0x30170000` is **rewritten ~60–97 % per 300 ms**. The sweep died at
+  `0x100` bit 17 (gain loop dead; it recovered by itself afterwards).
+- **The new decoder output depends on the analog signal:** the 4096-byte-folded |int8| profile of the
+  buffer versus the empty channel (5500 MHz): RMS difference 4.2 between two empty-channel captures,
+  **15–21 with the LO at 5905–5929 around the 5917 analog VTX** (correlation 0.67–0.78 vs 0.93–0.95).
+- **State left behind:** `0x0a0` = `1bc30200`, `0x0a4` = `80004373`: avlive's frame modification
+  (frame start 0x200, RX slot stretched to 20.97 ms) was still applied (an earlier run's restore missed it).
+  Working hypothesis: the stretched RX slot plus a baseband reset (`0x100` bit 0) makes the hardware close a
+  broadcast window every frame (~1/42 ms) and run the decoder on whatever it received. Reproduce from a
+  clean boot with exactly those two steps. Register dump: `slope/detsweep/bb_after.txt`.
+- **Hazard: `0x30xxxxxx` is on-chip memory, not DDR.** A `/dev/mem` read of 2 MiB from `0x30100000` hung the
+  whole SoC (SSH and RNDIS gone; power-cycle). Only the 128 KiB windows at `0x30140000`, `0x30170000` and
+  `0x301b0000` are known safe; `memsnap` now refuses everything else. The power-cycle also ended the
+  decoder-running state, so it has to be reproduced.
+- **Reproduced after a power-cycle (`tools/analog/decon.c`):** on a clean boot the RTOS search fires
+  `rx_br_end_isr` ~140×/s but the RX de-interleave buffer stays frozen. **Pinning the LO on the analog VTX
+  alone** (`chainph 0xd8=0x8888c862`) makes the decoder write it (~97 % per 300 ms). avlive's frame change
+  cuts the interrupts to ~25/s; the `0x100` pulse is not needed. The earlier "frozen counter" state was an
+  RTOS that had stopped searching after hours of experiments.
+- **Decoder output stream:** ring-like writes into `0x30170000` (beyond the 128 KiB we can read safely),
+  bursts every ~8 ms of ~85 KiB, **~2.8 MB/s**. Values are full-range int8 soft values (2.5 % clipped).
+  Folded per-position |x| profiles differ from the empty channel by RMS 5–8 (empty vs empty 1.5–3) at
+  every LO from 5911 to 5923, so the content depends on the analog signal. The differences do not slide
+  with the LO: consistent with de-interleaved (subcarrier-permuted) order, layout unknown.
+  Rough coverage bound: ~1.4 M complex values/s against a 20 MS/s signal ≈ 7 % of the time, in slot-sized
+  pieces, before knowing the layout.
+- **De-interleave buffer layout (partial, 2026-12-10).** The RTOS logs `detintlv SRAM` / `DDR` per mode;
+  `FUN_8a066250` puts dtintlv at `0x30170000` (mode 1) and HARQ at `0x30140000`. With the LO pinned on the
+  analog VTX each decode writes exactly **144 KiB** from `0x30170000` (nothing past it; reads up to
+  `0x301cffff` are safe, `memsnap` now allows that range).
+  - 18432 little-endian u64 words, each holding **three 21-bit entries**: bits 0–6 and 7–13 are signed 7-bit
+    values (uniform bit statistics, I/Q-like, ~10 % at the ±63 rail), bits 14–20 an unsigned 7-bit value
+    skewed towards 0 (mean 6). Bit 63 is unused. Parser: `tools/analog/dtintlv_cells.py`.
+  - 55 296 entries per decode = **36 × 1536**: reshaped that way the per-column mean of the third field is
+    the same in every row (split-half corr 0.96; 32 × 1728 gives 0.35). 1536 = the data-carrier count of
+    the 2048-FFT Avatar format, so rows are probably OFDM symbols and columns data cells.
+  - Column order is **not** frequency order: the column profile repeats with period 192 (8 × 192) and
+    stepping the LO 2–6 MHz does not shift it consistently under plain, stride-8 or 8×192 transposed orders.
+  - The third field is uncorrelated with |I + jQ| (r = 0.003), so it is not a channel-gain scale.
+  - **Open problem, possibly fatal:** if these are post-FFT, post-equalisation cells, the per-carrier channel
+    phase (from the pilots) is not in the buffer, so the time-domain signal cannot be rebuilt even with the
+    permutation solved; at best a per-symbol (~91 µs ≈ 1.4 lines) spectrum, i.e. a luminance histogram, not
+    a line. Time coverage would be ~36 × 103 µs = 3.7 ms per ~8 ms decode.
+- **Equaliser-bypass sweep (`tools/analog/eqsweep.c`, 2026-12-10, paused).** No register in the RTOS is named
+  for equalisation; the RX block is programmed from the anonymous `bb_init_table_a/b`. The sweep flips each bit
+  of `0x204..0x3fc` (address-like values skipped), averages 8 fresh decodes, logs |I|,|Q|, rail fraction and
+  the 3rd field. Done `0x204..0x2c4` bit 5 (log on goggles `/tmp/eq_part1.log`, until power-off); resume at
+  `0x2c4` bit 6. Decode-to-decode spread: |I| 12–17, C ~6. Stop-writing bits: `0x204`:14, `0x20c`:25,27–31,
+  `0x210`:1,5, `0x230`:15 (all recover on restore). Only strong change: **`0x234` bit 0** (|I| 35, 47 % at the
+  rail, C 58). Direct test (16 snapshots each, LO on VTX 5917 vs empty 5500): mean |z| on/off = 44/24 (VTX),
+  35/48 (empty); no symbol-to-symbol or column-to-column phase coherence in any condition. Reads as a
+  scaling/gain change, not shown to be a bypass; the AGC in front confounds level tests, and a phase test
+  needs the carrier order first.
+- **Carrier map from a fine LO sweep (`tools/analog/lomap.py`, data `work/rtos-exp/slope/lomap/`, 61 steps
+  5905–5935 MHz at 0.5 MHz, 2 empty references).** Columns 192 apart respond identically to the LO (r 0.95–0.98,
+  zero shift), so the 36 × 1536 view was wrong: a decode is **288 × 192 cells**, all rows on the same 192
+  frequency positions. Within the 192, 179 positions fit one line of consecutive carriers at ~12.6 kHz spacing
+  (≈ 2.4 MHz in all); the 13 misfits are at the high end with weak matches. Caveat: the alignment is ambiguous
+  by ~2.38 MHz (≈ the span), so "one contiguous 2.4 MHz slice" is the simplest fit, not proven.
+  Implication: in this state the decoder looks at only ~2.4 MHz of the analog FM signal (consistent with a
+  narrow broadcast/search channel), not the whole band. Row-to-row power on the VTX channel changes slowly
+  (lag-1 corr 0.8–0.9, empty 0.55) with a red spectrum and no line- or field-rate peak in 86 decodes.
+  The 0x234 bit 0 phase test was not run on this map.
+- **No image from the 2.4 MHz slice.** The cells have no phase structure: per-row |IFFT|² kurtosis is 1.98 for
+  VTX and empty captures and for the same magnitudes with random phases or shuffled carrier order;
+  adjacent-carrier coherence ≈ 0. Rendered as 288 rows × 192 carriers, decodes show three 96-row gain bands and
+  a diagonal texture that is also on the empty channel; nothing follows the video.
+- **Wider bandwidth via the stock `slave capture` command (RTOS CLI through `rtcmd`, freq in kHz):**
+  `slave capture BAND FREQ_KHZ BW TRX PKG OFDM MAC0..3`, BW 0..5 (`slot_bw`; boot log: 4 = 20 MHz list,
+  5 = 40 MHz list). Current values were band 1, bw 4, trx 6, pkg_len 4, ofdm 5, MAC ff ff ff ff.
+  `slave capture 1 5917000 4 6 4 5 255 255 255 255` sets the LO to the same word we pinned (`0x8888c862`) but
+  stops the broadcast search: the `rx_br_end_isr` counter freezes and the decoder never writes `0x30140000..
+  0x301cffff` (12 snapshots). `slave capture end` does not restart the search (counter still frozen, buffer
+  static even with the LO pinned); a power-cycle is needed. So the slot decoder only runs on a detected frame,
+  and the 2.4 MHz slice we saw is the broadcast (BR) channel's search decode. Next lever: the BR bandwidth
+  (`br_bw`, set in `FUN_8a064374`), not `slot_bw`.
+- **Broadcast bandwidth (`br_bw`).** Config byte `br_bw` (= 2 in the boot log) is copied to the active slot struct
+  `0x8a4d7fec` (+6, i.e. `0x8a4d7ff2`); `FUN_8a077e34` writes BB `0x188` bits 24–26 (0..4, live value 1). Setting
+  0..4 while searching (data `work/rtos-exp/slope/brbw`, `brbw2`) keeps the decoder writing for every value, and
+  the per-carrier profile at a fixed LO changes (corr with the default 0.07–0.14 vs 0.63 default self-split),
+  so the field is live. The slice width could **not** be measured: `tools/analog/brbw_span.py` gives
+  0.6 / 2.4 / 6.3 MHz for the same default value in three sweeps, so its widths are noise at this data volume.
+  Combined with the absent phase structure, this route cannot yield an image; closed unless a phase-preserving
+  tap turns up.
+- **Peakiness sweep (`eqsweep` scoring K = <|z|^4>/<|z|^2>^2 across 192 carriers and R = adjacent-row |z| corr,
+  both sign-flip invariant; LO 5923 MHz; baseline K 2.5–3.4, R ~0.3).** Done `0x100..0x134` bit 10; resumed.
+  `0x100` bit 13 scored K 8.0 once but a direct 16-snapshot test gave K 3.4 (VTX, vs 2.9 clear) and no trace in
+  the row × carrier image; on the empty channel it flattens the output (K 1.6, R 0.05): a normalisation/gain
+  bit, not a bypass. Stop-decoding bits: `0x100`:0,19,27, `0x110`:19.
+- **Peakiness sweep finished (2026-12-11): no equaliser bypass in BB `0x100..0x3fc`** (bbsweep's refused words
+  and address-like values excluded; `0x204..0x2c4` had only the earlier level-scored pass). 3435 bits with
+  ≥ 4 decodes: K median 3.5, p99 4.7. Rechecked with 11–16-snapshot captures:
+  - `0x390` bit 10 (K 58.6): blanks the output on the VTX channel (99.7 % of cells exactly 0) but leaves 56 %
+    nonzero on the empty channel: a signal-dependent gate/erasure, not a bypass (time kurtosis 1.2–2.0, no trace).
+  - `0x2fc` bit 11 (K 6.9): K 3.4 on a full capture, normal.
+  Stop-decoding bits: `0x150`:2,7,11,25,26, `0x2f8`:10, `0x304`:13, `0x39c`:24,25 (plus those listed above).
+  **Conclusion:** no single BB bit exposes phase-preserving cells; the decoder-buffer route is closed.
+- **Hazard: busybox `printf %x` of a value ≥ 0x80000000 gives a 64-bit `0xffffffff…` string.** Passed to
+  `rtcmd "read_reg …"`, the RTOS read address `0xffffffff` and took a data abort (crash at 0x8a1ae9c0); frame
+  search stopped and a power-cycle is needed. Compute such addresses on the host, never with busybox arithmetic.
+  The RF driver ops table pointer `*(0x8a4b2d6c)` = `0x90a3cc6c` (RTOS heap, outside the identity window, so
+  `devmem` cannot map it); RF calibration is `ops+0xc` (via `FUN_8a07e764`).
+- **RF ops table read (2026-12-11, `rtcmd read_reg` with literal addresses, safe):** `0x90a3cc6c..` =
+  8a41abb4 8a69056c 8a4b2cec **8a096158** 8a095e78 8a096030 8a095df4 8a096010 8a095d90 8a095ffc 8a095e3c
+  8a0962c0 8a096024 8a095998 8a095f80 8a0960e4. These targets were never analysed by Ghidra (only reached
+  indirectly). `ops+0xc` = `0x8a096158` is the RF bring-up/calibration sequence: it sets BB `0x190` bits 8–11,
+  clears bits 16–31, sets `0x0c0` bit 24, pulses `0x000` bits 3 and 0, and waits on a completion poll. It then
+  copies 10 result bytes from BB `0x5a0–0x5a8` (helper `0x8a09591c`) twice, once with `0x190` bit 31 clear and
+  once with it set (two chains). Finally it restores `0x0c0`, sets `0x000` bits 8–10 = 5, and pulses RF register `0x2a` bit 0 over
+  the RF SPI master at BB `0x1000` (`0x1008` enable, `0x1060` data FIFO, `0x1028` status; read helper
+  `0x8a095eb4`). Live `0x5a0/4/8` = `0F9202FC C702E804 0000C80E`, static between reads. **No sample capture:**
+  each calibration run yields 10 coefficient bytes and needs a BB reset pulse, so retriggering it in a loop
+  cannot produce video-rate data. (Side find: the RF chip's SPI is driven from BB `0x60681000`, i.e. reachable
+  from Linux, but shared with the RTOS.)
+- **Refused-register sweep, part 1 (2026-12-11, `EQ_LIST`, 0x004–0x094 bit 6; log `eqL2.log`):** no bypass.
+  0x004–0x06c: median K 3.8, max 4.8 (normal). From 0x070 on, the session sat in a lower-gain state (|I| ~12,
+  K ~4.8 median, max 7.65 at 0x084 bit 21). This was drift after repeated revives, not a per-bit effect.
+  **Decoder-killing bits** (decoder stops and stays stopped after the bit is restored; RTOS stays up, a
+  `0x100` bit 0 pulse, later the full `decon` frame-change + pulse, revives it): 0x044 bit 1 is certain. Also
+  logged were 0x044 bits 3/4/8/11/12, 0x060 bits 8–15, 0x074 bits 18/24–27, 0x07c bit 3, 0x08c bits 2/15/16 and
+  0x094 bit 6. Some of these are false blames: revives did not always take, and the next bit was charged.
+  After ~16 revives the state stopped recovering; the decoder now dies seconds after each `decon`, and a
+  power-cycle is needed. Remaining: 0x094 bit 7 onward (0x098–0x0cc, 0x0fc, the 0x1xx/0x2xx/0x3xx refused
+  registers, then 0x040, 0x104, 0x000, 0x1f8). Revives are now verified before resuming (`eqrun.sh`), and
+  `eqsweep` no longer re-measures registers it skips entirely.
+- **Refused-register sweep, part 2 (2026-12-11, fresh boot; logs `eqL3.log`, `eqL4.log`):** 0x094 bit 7 –
+  0x0a0 bit 15 and 0x0a8 bits 0–12: no bypass (median K 4.2–4.4, max 4.95). 0x0a0 bit 14 and 0x0a8 bit 12
+  stop the decoder. 0x0a0/0x0a4/0x0a8 are frame-slot timing words (paired 16-bit halves: 1bc3/1bc3,
+  4373/4373, 0271/0271). After such a stop, `decon` restores frame-end interrupts (~55/2 s) but the decoder
+  buffer at 0x30170000 stays static. Once, leaving the `decon` frame change in place (0x0a0 = 1bc30200,
+  0x0a4 = 80004373) kept it writing for >1 min. Restoring the normal timing let it die again within seconds.
+  After 0x0a8 bit 12 nothing revived it. Dead-state BB dump: scratchpad `bb_dead.txt`, to diff against a
+  fresh-boot dump. (`memsnap` stdout carries an 8-byte header per snapshot; split at 4104, not 4096.)
+- **Sweep stopped by decision (2026-12-11).** Covered: 0x100–0x3fc (non-refused, 3435 bits) plus refused/low
+  0x004–0x0a0 bit 15 and 0x0a8 bits 0–12. No single-bit equalizer bypass anywhere. Not covered: 0x0a0 bits
+  16–31, 0x0a4, 0x0a8 bits 13–31, 0x0ac–0x0cc, 0x0fc, the refused 0x1xx/0x2xx/0x3xx registers, 0x040, 0x104,
+  0x000, 0x1f8: mostly control/timing words whose flips stop the decoder and can need a power-cycle each.
+
+### Register update rates with the LO pinned (2026-12-11, `tools/analog/bbrate.c`)
+
+Question: can a fast-updating estimator register (frequency offset, correlator) act as an FM demodulator?
+`bbrate MS PIN` sweeps all of `0x000–0x7fc` (135 µs per pass) and then tight-polls a list (2–3 µs per poll),
+with 0x0d8 pinned (VTX 0x7777b762 vs empty channel 0xaaaaaa5b). Run with the decoder in its dead
+post-sweep state (frame search still running). `0x800–0xfff` mirrors `0x000–0x7ff`, as noted before.
+- The `0x460–0x4f0` bank, all zero during plain search, is live here. Its words latch once per ~5.25 ms frame
+  attempt (~20–44/s); `0x464` is a counter. These are per-attempt results.
+- The fastest words besides AGC: `0x45c`, `0x51c`, `0x53c` (~840/s, the same on the empty channel),
+  `0x540`/`0x458` (~400–500/s).
+- **VTX-only:** `0x548` (signed 32-bit values, e.g. `fffe822a`, `0000c169`; ~400/s, ≥143 µs apart, in bursts)
+  and `0x470` (low half counts up every ~6 µs inside a burst; upper half fixed, `f289`). Both read 0 on the
+  empty channel, so they come from detection/correlation of the real signal.
+- AGC `0x40c`: 31k changes/s (VTX) to 85k/s (empty), few distinct values, as before.
+- **Verdict:** no register updates at video rate. The fastest signal-dependent value (`0x548`) arrives at most
+  every ~143 µs, and only inside bursts. Analog video needs ≥ ~1 MHz; even one value per line needs 15.6 kHz.
+  The FM-demodulator-via-estimator route is closed.
