@@ -140,6 +140,26 @@ the AR9201's CPU-visible baseband block, and the offset-0x9d0 mapping of the sta
 bank is wrong (that bank reads 0, while the AR8030's never would: it holds a 100 MHz
 timer). The earlier `iqprobe`/`tapscan`/`bbrate` negatives were right.
 
+## 4b. Custom-RTOS attempt (2026-12-11, live patch): also negative
+
+The A7 RTOS is replaceable in RAM (checksum-only), and the repo's `rtos-sdk` can load C into the
+*running* RTOS through `rtcmd` with no reboot. A live command `sdk_tapsw` was written for this:
+
+- freeze the firmware for one trial, pin the LO on the analog VTX,
+- flip **one bit** of one baseband word (frame program, LO slot, reset bits and the documented
+  gain-loop killers refused),
+- watch the whole 2 KiB block over a full 7 ms frame (three passes, 3 ms apart) and flag any
+  word that changes on **every** pass (a sample-rate register changes on every read),
+- restore and repeat.
+
+Pages `0x104`–`0x1fc`, `0x204`–`0x2fc` and `0x304`–`0x3fc` were swept (every bit, ~6,000 trials).
+The only words that ever became live were the known step/status counters (`0x404`, `0x45c`,
+`0x470`–`0x548`, and their `+0x200` mirrors) with small, structured values — counters and step
+results, not samples. The AR8030 tap addresses (`0x4a4`/`0x4a8`) never changed in any trial.
+
+So the negative is not "the stock firmware wouldn't let us": with the firmware under our control
+there is still no register that carries the ADC stream. The read port is not in this silicon.
+
 ## 5. Bring-up procedure (kept for AR8030-family hardware)
 
 Read `analysis/rtos-iq-hunt.md` §"Safety" first. `iqrecv` writes only `0x0d8`,
