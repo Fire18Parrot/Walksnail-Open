@@ -29,6 +29,12 @@ Host test bench: `make iqtest && ./iqtest test`.
 
 ## AGC-slope receiver
 
+`avlive` denoises by default (`AVLIVE_NODENOISE=1` turns it off): a 3-field temporal blend
+(the motion gate that the noise itself kept resetting is disabled) plus a 5-tap horizontal
+kernel, with the unsharp mask cut to a third. Measured on the live VTX (8 s streams,
+steady state): frame-to-frame noise 5.7-6.0 -> 3.0-3.5 (-45 %), spatial gradient 9.8-10.4 ->
+7.9-8.4, at the same 44 fps. A heavy stacker is not needed and was worse (smear).
+
 Run on the goggles, binaries in `/tmp/wo`, VTX on 5917 MHz:
 
 ```sh

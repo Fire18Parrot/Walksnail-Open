@@ -63,7 +63,7 @@ static volatile int forder;               /* 0: field 0 on even output rows, 1: 
 static volatile uint32_t cellw;        /* cell writes (stats) */
 static volatile uint16_t rowfr[2][H];  /* frame number in which each field row was last written */
 static volatile uint16_t curfr;        /* newest frame number seen by the capture thread */
-static int clamp_on = 1, fill_on = 1, ab_mode, vrad = 1;
+static int clamp_on = 1, fill_on = 1, ab_mode, vrad = 1, denoise;
 static volatile int ab_tag;
 static int inv_alpha = 465;            /* 256 / loop correction factor (0.55) */
 static int persist = 96;               /* motion-adaptive blend: a small change moves the cell by persist/256 of it */
@@ -78,7 +78,7 @@ static inline void put(const struct prm *p, double L, int v) {
   int col = (int)((L - fL) * W); if (col >= W) col = W - 1;
   volatile int16_t *c = &img16[fld][row * W + col];
   int d = v - *c;
-  *c = (persist >= 256 || d > thr || d < -thr) ? v : *c + ((d * persist) >> 8);
+  *c = (persist >= 256 || (!denoise && (d > thr || d < -thr))) ? v : *c + ((d * persist) >> 8);
 }
 
 static void *capture(void *arg) {
@@ -410,9 +410,17 @@ static void draw(double lo_unused, double hi_unused) {
       }
       for (int c = 0; c < W; c++) t[c] = acc[c] >> 8;
     } else memcpy(t, m[r], sizeof t);
+    if (denoise) {                                  /* 5-tap [1 4 6 4 1]/16 along the line: the noise is per cell */
+      int b[W];
+      b[0] = t[0]; b[1] = t[1];
+      for (int c = 2; c < W - 2; c++) b[c] = (t[c - 2] + 4 * t[c - 1] + 6 * t[c] + 4 * t[c + 1] + t[c + 2] + 8) >> 4;
+      b[W - 2] = t[W - 2]; b[W - 1] = t[W - 1];
+      memcpy(t, b, sizeof t);
+    }
+    int sh = denoise ? sharp / 3 : sharp;           /* an unsharp mask would put the noise straight back */
     for (int c = 0; c < W; c++) {
       int l = t[c > 0 ? c - 1 : c], rr = t[c < W - 1 ? c + 1 : c];
-      g[r][c] = t[c] + (((2 * t[c] - l - rr) * sharp) >> 9);
+      g[r][c] = t[c] + (((2 * t[c] - l - rr) * sh) >> 9);
     }
   }
   if (stream_on && !sfull && cntvct() - slast > (uint64_t)(TICK / 30)) {   /* <= 30 frames/s to the host */
@@ -477,6 +485,7 @@ int main(int c, char **v) {
   if (c > 8) thr = atoi(v[8]);
   if (c > 9) sharp = (int)(256 * atof(v[9]));
   if (getenv("AVLIVE_NOCLAMP")) clamp_on = 0;
+  denoise = getenv("AVLIVE_NODENOISE") == 0;   /* on by default: 3-field blend + 5-tap, no smear */
   if (getenv("AVLIVE_NOFILL")) fill_on = 0;
   if (getenv("AVLIVE_VRAD")) vrad = atoi(getenv("AVLIVE_VRAD"));
   if (vrad > 15) vrad = 15;
