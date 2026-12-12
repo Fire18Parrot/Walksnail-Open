@@ -66,8 +66,12 @@ static volatile uint16_t curfr;        /* newest frame number seen by the captur
 static int clamp_on = 1, fill_on = 1, ab_mode, vrad = 1, denoise;
 static volatile int ab_tag;
 static int inv_alpha = 465;            /* 256 / loop correction factor (0.55) */
-static int persist = 96;               /* motion-adaptive blend: a small change moves the cell by persist/256 of it */
+static int persist = 96;               /* temporal blend: a small change moves the cell by persist/256 of it */
 static int thr = 40;                   /* a change larger than this (x4 units) is motion: the cell takes it at once */
+/* Smooth temporal blend (denoise on): a change below mthr is taken as noise and averaged hard, above 2*mthr
+ * it is motion and taken at once, linear in between. One noise sample is ~70 x4 units, so mthr = 2x that
+ * keeps the static-scene averaging exactly as before while a moving edge no longer smears. */
+static int mthr = 140;
 
 static inline void put(const struct prm *p, double L, int v) {
   double fL = floor(L);
@@ -78,7 +82,15 @@ static inline void put(const struct prm *p, double L, int v) {
   int col = (int)((L - fL) * W); if (col >= W) col = W - 1;
   volatile int16_t *c = &img16[fld][row * W + col];
   int d = v - *c;
-  *c = (persist >= 256 || (!denoise && (d > thr || d < -thr))) ? v : *c + ((d * persist) >> 8);
+  if (persist >= 256) *c = v;
+  else if (!denoise) *c = (d > thr || d < -thr) ? v : *c + ((d * persist) >> 8);
+  else {
+    int ad = d < 0 ? -d : d, w;
+    if (ad <= mthr) w = persist;
+    else if (ad >= 2 * mthr) w = 256;
+    else w = persist + (int)(((long)(ad - mthr) * (256 - persist)) / mthr);
+    *c = *c + ((d * w) >> 8);
+  }
 }
 
 static void *capture(void *arg) {
@@ -488,6 +500,8 @@ int main(int c, char **v) {
   denoise = getenv("AVLIVE_NODENOISE") == 0;   /* on by default: 3-field blend + 5-tap, no smear */
   if (getenv("AVLIVE_NOFILL")) fill_on = 0;
   if (getenv("AVLIVE_VRAD")) vrad = atoi(getenv("AVLIVE_VRAD"));
+  if (getenv("AVLIVE_MTHR")) mthr = atoi(getenv("AVLIVE_MTHR"));
+  if (mthr < 8) mthr = 8;
   if (vrad > 15) vrad = 15;
   ab_mode = getenv("AVLIVE_AB") != 0;   /* alternate old/new processing every 15 streamed frames (tag AVF0/AVF1) */
   stream_on = getenv("AVLIVE_STREAM") != 0;
