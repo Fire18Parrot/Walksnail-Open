@@ -20,9 +20,11 @@ Goal: join the goggles to your **home Wi-Fi** through an external USB dongle,
 using only what the device already has (kernel 4.9.38 wext, busybox) plus six
 static ARM binaries built on the laptop (see `analysis/usbwifi-driver-abi.md`).
 
-Flow when an AU-class dongle enumerates:
+Flow when a supported dongle enumerates (AU-class `8811au/8812au`, or
+RTL8812CU/8822CU `0bda:c82c`/`0bda:c812` with the wext `88x2cu.ko`):
 
-1. `start.sh` → `ap-up.sh`: `insmod 8812au.ko` (wext-only rebuild), then
+1. `start.sh` → `ap-up.sh`: `insmod` the matching wext-only module
+   (`8811au.ko`/`8812au.ko`, or `88x2cu.ko`), then
    **hostapd** (driver `rtl871xdrv`) brings up an open AP
    **`AnalogAvatar-Setup`** on `192.168.77.1`, **dnsmasq** serves DHCP +
    DNS catch-all (every name → the portal IP, so phones' captive-portal
@@ -40,9 +42,14 @@ Flow when an AU-class dongle enumerates:
    the home network directly; a failed rejoin falls back to the setup AP.
 
 Binaries (`hostapd`, `wpa_supplicant`, `dnsmasq`, `portal`) deploy to
-`<plugin>/bin/` or `/record/usbwifi/bin/`; the module to `<plugin>/8812au.ko`
-or `/record/usbwifi/8812au.ko`. Nothing in this flow was executed on a device
-yet — all device-side lines are marked `# DEFER: runs on device`.
+`<plugin>/bin/` or `/record/usbwifi/bin/`; modules to `<plugin>/<name>.ko`,
+`/record/usbwifi/<name>.ko` or `/record/usbwifi/mods/<name>.ko`.
+
+**Do not load `cfg80211.ko`.** The vendor kernel has no cfg80211/mac80211 and
+its exact config is unknown; a cfg80211 built against the reconstructed tree
+panics in `regulatory_init` (workqueue/spinlock layout mismatch). The
+`88x2cu.ko` in this tree is built **wext-only** — verify with
+`nm -u 88x2cu.ko | grep -c cfg80211` → `0` before shipping a rebuild.
 
 | Knob (usbwifi.env) | Default | Meaning |
 |---|---|---|
@@ -56,6 +63,21 @@ yet — all device-side lines are marked `# DEFER: runs on device`.
 
 The devourer/WFB path is untouched: set `USBWIFI_AP=0` (or use a BU/CU/EU
 chip) and `USBWIFI_DRIVER` works as before.
+
+### Switching modes
+
+The single USB-C OTG port can carry either the Wi-Fi kernel driver or the
+userspace SDR/FPV driver, not both. Two helpers flip the mode, stop the
+running stack, unload the old module and restart the plugin:
+
+```sh
+sh /local/plugins/usbwifi/wifi-mode.sh       # kernel Wi-Fi (AP/portal/rejoin)
+sh /local/plugins/usbwifi/devourer-mode.sh   # raw SDR / devourer, no kernel driver
+```
+
+Replug the dongle after a switch (or `pluginctl restart usbwifi`). In Wi-Fi
+mode the goggles either join the saved network (`/record/usbwifi/creds.env`)
+or raise `AnalogAvatar-Setup` on `192.168.77.1`.
 
 ## Hardware facts (this SoC)
 
@@ -114,3 +136,30 @@ Cross-compile `OpenIPC/devourer` + `libusb` static for armv7 (musl toolchain in
 `work/toolchains/`), install as `/local/plugins/usbwifi/bin/devourer`, point
 `USBWIFI_DRIVER` at it. Then monitor-mode RX → wfb-ng → the goggles' hardware
 H.265 decoder → `ar_fb` framebuffer for OpenIPC/RubyFPV video.
+
+## Framebuffer mirror (`/dev/fb0` -> MJPEG over HTTP)
+
+The plugin also supervises a tiny viewer daemon: it reads the vendor `arfb`
+framebuffer (1280x720 visible, 1920-px row stride, BGRA) and serves JPEG /
+MJPEG to any browser.  This is independent of the dongle and starts on every
+boot (`fbmirror-up.sh`, watched once a second by `start.sh`).
+
+- Binary: `/record/fbmirror/fbmirror` (static armv7, source in
+  `tools/fbmirror/`), started with `-r 10 -q 70 -s 2` (640x360, ~9 fps).
+- Defaults live in `fbmirror-up.sh` (`FBMIRROR_PORT` default **8088**; port
+  8080 is the goggles' own WebUI).
+
+URLs (replace the IP with the one `apply-creds.sh` reports):
+
+```
+http://192.168.50.84:8088/          HTML page with the live image
+http://192.168.50.84:8088/frame.jpg single JPEG (nice for scripts)
+http://192.168.50.84:8088/stream.mjpg  raw MJPEG (VLC, ffmpeg)
+http://192.168.50.84:8088/info      current settings
+```
+
+Notes:
+- The daemon `fork()`s per connection; the child must **re-open** `/dev/fb0`
+  (the inherited `arfb` mapping faults in the child).
+- Full resolution (`-s 1`) is CPU-bound at ~2 fps on the AR9201; `-s 2`
+  (640x360) reaches ~9-10 fps and ~280 KB/s.

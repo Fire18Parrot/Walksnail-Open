@@ -50,6 +50,7 @@ chip_name() {
         2357:0115) echo "TP-Link Archer T4U v3 = RTL8812BU";;
         2357:012d) echo "TP-Link Archer T3U = RTL8812BU";;
         2357:0138) echo "TP-Link Archer T3U Plus = RTL8812BU";;
+        0bda:c82c) echo "RTL8822CU (wext AP via 88x2cu.ko; WFB RX via devourer)";;
         0bda:c812) echo "RTL8812CU (SDR LA: ~2.5-5 MS/s USB2)";;
         0bda:c811) echo "RTL8811CU";;
         0bda:a81a) echo "RTL8812EU (SDR LA, 8822C code path)";;
@@ -61,6 +62,14 @@ chip_name() {
 
 log "=== usbwifi start ==="
 log "kernel $(uname -r) machine $(uname -m)"
+
+# A kernel panic otherwise hangs the goggles until someone power-cycles them.
+# Reboot automatically after 10 s instead (the plugin then rejoins Wi-Fi).
+[ -w /proc/sys/kernel/panic ] && echo 10 > /proc/sys/kernel/panic
+
+# The framebuffer mirror does not need the dongle, but this plugin is the only
+# thing guaranteed to run on every boot, so supervise it from here.
+"$DIR/fbmirror-up.sh" || true
 # USB role (host vs peripheral): cable-driven via the Type-C controller.
 for e in /sys/class/extcon/*; do
     [ -r "$e/name" ] || continue
@@ -99,7 +108,7 @@ scan_once() {
 is_au_wifi() {
     case "$1" in
         0bda:8812|0bda:881a|0bda:0820|0bda:0821|0bda:8821|\
-        2357:0120|2357:0103|2357:010c) return 0 ;;
+        2357:0120|2357:0103|2357:010c|0bda:c82c|0bda:c812) return 0 ;;
     esac
     return 1
 }
@@ -145,7 +154,7 @@ handle_dongle() {
 }
 
 log "--- initial USB scan ---"
-INIT=$(scan_once)
+INIT=$(scan_once | tail -n 1)
 if [ -n "$INIT" ]; then
     handle_dongle "$INIT" || true
 else
@@ -159,7 +168,7 @@ while :; do
     fp=$(cat /sys/bus/usb/devices/*/idProduct 2>/dev/null | tr '\n' ',')
     if [ "$fp" != "$prev_fp" ]; then
         log "--- USB device set changed ---"
-        DONGLE=$(scan_once)
+        DONGLE=$(scan_once | tail -n 1)
         prev_fp="$fp"
         if [ -n "$DONGLE" ]; then
             if handle_dongle "$DONGLE"; then
@@ -183,5 +192,7 @@ while :; do
         [ $((now - start)) -ge "$SECS" ] && { log "watch window $SECS s elapsed"; break; }
     fi
     usleep $((POLL_MS * 1000)) 2>/dev/null || sleep 1
+    # cheap every-second watchdog: restart the mirror if it ever dies
+    "$DIR/fbmirror-up.sh" >/dev/null 2>&1 || true
 done
 log "=== usbwifi stop ==="

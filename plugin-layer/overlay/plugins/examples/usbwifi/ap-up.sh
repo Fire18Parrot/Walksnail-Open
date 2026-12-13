@@ -87,6 +87,7 @@ find_ko() {
     mods="8812au 8811au"
     for id in $ids; do
         case "$id" in
+            0bda:c82c|0bda:c812) mods="88x2cu" ;;
             0bda:0811|0bda:0820|0bda:0821|0bda:0823|0bda:8822|0bda:a811|\
             2357:011e|2357:011f|2357:0120|0411:0242|0411:029b|04bb:0953|\
             056e:4007|056e:400e|056e:400f|0846:9052|0e66:0023|2001:3314|\
@@ -94,11 +95,13 @@ find_ko() {
             7392:a813|7392:b611) mods="8811au" ;;
         esac
     done
+    out=""
     for m in $mods; do
-        for p in "$DIR/$m.ko" "/record/usbwifi/$m.ko"; do
-            [ -r "$p" ] && { echo "$p"; return 0; }
+        for p in "$DIR/$m.ko" "/record/usbwifi/$m.ko" "/record/usbwifi/mods/$m.ko"; do
+            [ -r "$p" ] && { out="$out $p"; break; }
         done
     done
+    [ -n "$out" ] && { echo "$out"; return 0; }
     return 1
 }
 
@@ -165,10 +168,10 @@ up() {
         IFACE=$(basename "$n"); break
     done
     if [ -z "$IFACE" ]; then
-        KO=$(find_ko) || { log "FATAL: no wlan* and no 8811au.ko/8812au.ko found"; status "error: driver missing"; return 1; }
-        log "insmod $KO"
-        # DEFER: runs on device -- kernel module load
-        if ! insmod "$KO" >>"$LOG" 2>&1; then
+        KOS=$(find_ko) || { log "FATAL: no wlan* and no driver .ko found"; status "error: driver missing"; return 1; }
+        log "insmod $KOS"
+        # DEFER: runs on device -- kernel module load (cfg80211 first where needed)
+        if ! for KO in $KOS; do insmod "$KO" >>"$LOG" 2>&1 || exit 1; done; then
             log "FATAL: insmod failed (see $LOG); dmesg tail:"
             dmesg 2>/dev/null | tail -5 >>"$LOG"
             status "error: insmod failed"

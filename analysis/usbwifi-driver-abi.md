@@ -541,3 +541,183 @@ dongle (`kernel_bound`). `ap-up.sh`: `find_ko` picks `8811au.ko` for the
 
 Note: the QEMU test kernel was built with the old config; module insmod tests
 in QEMU need a rebuilt zImage now.
+
+## RTL8822CU (88x2cu.ko) — probe oops and the decisive ABI fix  [CONFIRMED on hardware]
+
+### Symptom
+With the wext-only `88x2cu.ko` built against `work/kernel-src/linux-4.9.38`,
+`insmod` succeeded, but the USB probe oopsed immediately after the endpoint
+dump:
+
+```
+Unable to handle kernel paging request at virtual address ffffffac
+PC is at rtw_drv_init+0x500/0x840 [88x2cu]
+  (inlined usb_dvobj_init -> switch (pusbd->speed))
+```
+
+`ffffffac` = `0 - 0x54`, i.e. `pusbd == NULL` was dereferenced at
+`offsetof(usb_device, speed)`.
+
+### Root cause
+`interface_to_usbdev()` = `container_of(intf->dev.parent, struct usb_device, dev)`.
+The driver read `intf->dev.parent` at **offset 28**, but the vendor kernel's
+`struct device` is **240 bytes with 8-byte alignment** (mainline
+`kernel-src` config: 248 bytes, align 4), so the vendor's `usb_interface.dev`
+sits at **offset 32**. The read at +28 returned 0, and `container_of`
+produced NULL.
+
+Measured vendor offsets (disassembly of two vendor-ABI modules that bound and
+created `wlan0` on this exact kernel — `8811au.ko` and
+`8812au-20210820/8812au.ko`):
+
+| access | vendor | kernel-src build |
+|---|---|---|
+| `usb_interface.dev.parent` | `[intf+32]` | `[intf+28]` |
+| `dev.driver_data` (usb_set_intfdata) | `[intf+120]` | `[intf+116]` |
+| `usb_device.dev` (container_of subtract) | `0x70` | `0x70` (matched) |
+| `usb_device.speed` | `+0x1c` (matched) | `+0x1c` |
+
+`work/qemu-ksrc` (the Task 6 vendor-matched tree) already reproduces the
+vendor layout exactly: `struct device` = 240 bytes, `usb_interface.dev` at
+32, `driver_data` at +88 relative to `dev`. Building the driver against
+`kernel-src` was the error; the driver must use `qemu-ksrc` as `KSRC`.
+
+### Rebuild
+```sh
+cd work/dongle/rtl88x2cu
+export KSRC=$PWD/../../qemu-ksrc
+export CROSS=.../arm-linux-musleabihf-
+export PATH=/home/cynyx/analogavatar/work/shimbin:$PATH
+make clean && make ARCH=arm CROSS_COMPILE=$CROSS KSRC=$KSRC -j8 modules
+```
+Result: `88x2cu.ko` 3,924,368 B, vermagic
+`4.9.38 SMP mod_unload ARMv7 p2v8 `, `this_module` init/exit at
+`0xdc/0x1a8` (vendor `struct module` layout), 0 cfg80211/wiphy/inet6
+references, 163 undefined symbols; the extra 18 vs the working `8811au.ko`
+are standard exported `proc_*`/`seq_*`/string APIs.
+
+### Note on proc
+The earlier `__proc_create` oops (load-time) was fixed separately by making
+`get_proc_net` = `NULL` (see commit/source comment in `os_dep/linux/rtw_proc.c`),
+because `init_net.proc_net` is read with this tree's `struct net` layout.
+Remaining `&init_net` uses only pass the pointer to kernel helpers
+(`dev_get_by_name/index`), never dereference fields.
+
+## NR_CPUS mismatch: the schedule_work()/__queue_work() oops (2026-12-12)
+
+### Symptom
+`88x2cu.ko` oopsed at the first `schedule_work()` after association:
+`_raw_spin_lock+0x10/0x14` from `__queue_work+0x2a4`, called from
+`rtw_xmit_queue_clear+0x68` (mlmeext_joinbss_event_callback).  Fault address
+was a different garbage value each boot (0x6572202c, then an *unaligned*
+0x431a9f59 -> alignment exception), so it looked like memory corruption in
+`struct sta_info`.  It was not.
+
+### Proof it is not the driver
+`work/dongle/wqtest/wqtest.c` (4 KB) does only `INIT_WORK()` +
+`schedule_work()` on a *static* work item and on a vmalloc'd one.  It crashed
+identically, printing first:
+```
+wqtest: system_wq=b000c500 (&system_wq=80e03044)
+wqtest: WORK_CPU_UNBOUND=16 NR_CPUS=16 sizeof(work_struct)=16
+wqtest: static work=7f024444 data=ffffffe0 ...   <- work item perfectly valid
+```
+So the work item was fine; the crash is in the workqueue core.
+
+### Root cause
+`work/qemu-ksrc` had `CONFIG_NR_CPUS=16`; the vendor kernel has **3** (SoC has
+CPU0/1/2 only).  In 4.9 `WORK_CPU_UNBOUND == NR_CPUS`, and `schedule_work()`
+is `queue_work(system_wq, work)` -> `queue_work_on(WORK_CPU_UNBOUND, ...)`.
+The module passed cpu=16, the kernel compared `req_cpu == 3` (false), so cpu
+16 was used for `per_cpu_ptr(wq->cpu_pwqs, cpu)` -> out-of-bounds per-cpu
+offset -> bogus `pool`/`pwq` -> `_raw_spin_lock()` on garbage.  Crash
+registers showed `r8 = 0x10` (our cpu argument) every time.
+
+### Evidence for the vendor value = 3
+`work/kernel-abi/vmImage.bin` is the uncompressed kernel with text base
+`0x80008000`.  `__queue_work` is at `0x8012d850` (file offset `0x125850`),
+and at `+0x4c` it contains `cmp r8, #3` (`0xe3580003`), i.e.
+`if (req_cpu == WORK_CPU_UNBOUND) cpu = raw_smp_processor_id();` with
+WORK_CPU_UNBOUND = 3.
+
+### Fix
+```
+work/qemu-ksrc/.config:                      CONFIG_NR_CPUS=3
+work/qemu-ksrc/include/generated/autoconf.h: #define CONFIG_NR_CPUS 3
+```
+Rebuild; `rtw_xmit_queue_clear` now emits `mov r0, #3` before
+`bl queue_work_on`.  This also fixes every other per-cpu / `for_each_possible_cpu`
+use in out-of-tree modules (8812au/8811au builds should be redone too).
+`work/dongle/wqtest` is the 1-command regression test for it.
+
+### UART transfer note
+Small payloads (a few KB, xz + uuencode + `busybox uudecode` here-doc) work.
+The 1.2 MB uuencoded driver kept stopping after 79 lines / 3555 bytes decoded
+(`uudecode: short file`) regardless of pacing or echo; also `busybox uudecode`
+must be called via `busybox` (no applet symlink), and `stty sane` on the *host*
+must be avoided (host echo feeds the device prompt back -> `/tmp: Permission
+denied` loop; keep host `stty -F /dev/ttyUSB0 raw -echo`).  Use the RNDIS SSH
+link for the 3.9 MB module.
+
+## CONFIG_WEXT_PRIV ABI mismatch (SIOCGIWSTATS crash)
+
+### Symptom
+A freshly started `wpa_supplicant` sometimes oopses the vendor kernel:
+
+```
+PC is at iw_handler_get_iwstats+0x20/0x8c
+LR is at get_wireless_stats+0x2c/0x74
+r0 : ffffffff  r1 : ffffffff  r3 : 7f0b76c0
+Kernel panic - not syncing: Fatal exception
+```
+
+`iw_handler_get_iwstats` (net/wireless/wext-core.c) does
+`stats = get_wireless_stats(dev); if (stats) memcpy(...)`.  The crash is the
+`ldr [r1,#4]` with `r1 = 0xffffffff`: `dev->wireless_handlers->get_wireless_stats(dev)`
+returned `-1`.
+
+### Root cause
+`struct iw_handler_def` is conditionally laid out:
+
+```
+struct iw_handler_def {
+	const iw_handler *standard;
+	__u16 num_standard;
+#ifdef CONFIG_WEXT_PRIV
+	__u16 num_private;
+	__u16 num_private_args;
+	const iw_handler *private;
+	const struct iw_priv_args *private_args;
+#endif
+	struct iw_statistics *(*get_wireless_stats)(struct net_device *dev);
+};
+```
+
+Vendor kernel: `get_wireless_stats` at **0x14** (e.g.
+`80613888: e5933014  ldr r3,[r3,#20]` in `vmImage.bin`) => built with
+`CONFIG_WEXT_PRIV=y`.
+
+`work/qemu-ksrc` had it **unset**, so the rebuilt `88x2cu.ko` had a 12-byte
+`rtw_handlers_def` (`get_wireless_stats` at +8).  The kernel read +0x14, which
+lands in the neighbouring `rtw_handlers[]` array, and called a WEXT `dummy`
+handler that returns `-1`.  `iw_handler_get_iwstats` then dereferenced it.
+
+Association/scan/data path use `standard` (+0) and are unaffected, which is
+why the dongle worked despite the bug; only `SIOCGIWSTATS` (wpa_supplicant
+stats query on some start paths) crashed.
+
+### Fix
+```
+work/qemu-ksrc/.config:                      CONFIG_WEXT_PRIV=y
+work/qemu-ksrc/include/generated/autoconf.h: #define CONFIG_WEXT_PRIV 1
+```
+Rebuild.  Check: `readelf -s 88x2cu.ko | grep rtw_handlers_def` must show
+size 24 (get_wireless_stats at 0x14), not 12.  Also rebuild 8812au/8811au.
+
+### Side notes
+- The panic handler reboot does **not** work on this board: the kernel prints
+  `Rebooting in 10 seconds..` then `Reboot failed -- System halted`, so a
+  panic still needs a physical power cycle.  (`/proc/sys/kernel/panic` is set
+  to 10 by start.sh anyway.)
+- Never `pluginctl restart usbwifi` while a supplicant is associated: the
+  teardown/re-start raced into this crash.  Cold boot is the safe path.
