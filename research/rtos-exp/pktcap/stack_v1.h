@@ -1,0 +1,190 @@
+/* stack.h: motion-compensated keyframe stacking for the analog picture (shared by avlive and the host test).
+ *
+ * The gain samples of one field are noisy (per-sample noise about equal to the picture signal) and sparse (~9
+ * updates per line). Every field is registered against a running keyframe (accumulators S, C on a 240 x 192 grid);
+ * the keyframe is moved by the measured camera motion, decayed by LAM per field, and the field's samples are
+ * splatted in. The estimate S/C then averages ~30 fields of samples taken at different positions along the line.
+ *
+ * Registration: plain cross-correlation of the samples of the last three fields (moved by the predicted velocity)
+ * against a horizontally blurred keyframe, over dy -6..6 lines and dx -12..12 fine columns around the prediction;
+ * the blanking columns (stationary) are left out. Offline (saved test-card captures, synthetic pans up to 6 fine
+ * columns per field) this tracks the motion to +-0.1 line / +-0.4 column and halves the error against an
+ * independent capture (0.61 -> 0.33). Pure translation only: roll and zoom are not modelled. */
+#include <math.h>
+#include <stdint.h>
+#include <string.h>
+
+#define SWF 192                       /* fine columns per line */
+#define SHF 240                       /* rows per field */
+#define SMAX 4096                     /* samples per field (about 2300 in practice) */
+#define SX0 0.14f                     /* samples before this line position (blanking) are not stacked */
+#define SXR 0.18f                     /* ... nor used for registration */
+#define SNONE (-1e30f)
+
+struct ssamp { int16_t row; uint16_t x16; float u; };
+
+static float st_lam = 0.97f, st_rad = 5.0f;
+static float kS[SHF][SWF], kC[SHF][SWF], kT[SHF][SWF], kT2[SHF][SWF];
+static float st_out[2][SHF][SWF];       /* newest estimate after a field of each parity (SNONE: no data) */
+static struct ssamp st_f[3][SMAX]; static int st_fn[3]; static long st_fid[3] = { -1000, -1000, -1000 };
+static float st_vel[2]; static long st_last = -1; static int st_have;
+static float st_d[2];                   /* last measured motion (lines, fine columns per field) */
+
+static void st_reset(void) {
+  memset(kS, 0, sizeof kS); memset(kC, 0, sizeof kC); st_vel[0] = st_vel[1] = 0; st_last = -1; st_have = 0;
+  for (int k = 0; k < 3; k++) { st_fid[k] = -1000; st_fn[k] = 0; }
+  for (int p = 0; p < 2; p++) for (int r = 0; r < SHF; r++) for (int c = 0; c < SWF; c++) st_out[p][r][c] = SNONE;
+}
+
+/* bilinear shift of S and C together: out[y][x] = in[y - dy][x - dx], zero outside */
+static void st_shift2(float dy, float dx) {
+  int iy = (int)floorf(dy), ix = (int)floorf(dx); float fy = dy - iy, fx = dx - ix;
+  float w11 = (1 - fy) * (1 - fx), w10 = (1 - fy) * fx, w01 = fy * (1 - fx), w00 = fy * fx;
+  memset(kT, 0, sizeof kT); memset(kT2, 0, sizeof kT2);
+  /* out[y][x] = w11 a[y-iy][x-ix] + w10 a[y-iy][x-ix-1] + w01 a[y-iy-1][x-ix] + w00 a[y-iy-1][x-ix-1] */
+  for (int y = 0; y < SHF; y++) {
+    int y1 = y - iy, y0 = y1 - 1;
+    int xa = ix + 1 > 0 ? ix + 1 : 0, xb = SWF + ix < SWF ? SWF + ix : SWF;   /* x-ix-1 >= 0 and x-ix < SWF */
+    if (y1 >= 0 && y1 < SHF && y0 >= 0) {
+      const float *s1 = kS[y1], *s0 = kS[y0], *c1 = kC[y1], *c0 = kC[y0];
+      for (int x = xa; x < xb; x++) {
+        int q = x - ix;
+        kT[y][x] = w11 * s1[q] + w10 * s1[q - 1] + w01 * s0[q] + w00 * s0[q - 1];
+        kT2[y][x] = w11 * c1[q] + w10 * c1[q - 1] + w01 * c0[q] + w00 * c0[q - 1];
+      }
+    }
+    /* the one-cell border (partial taps): leave zero, it is refilled by new samples */
+  }
+  memcpy(kS, kT, sizeof kT); memcpy(kC, kT2, sizeof kT2);
+}
+
+/* registration: keyframe estimate blurred along the line, minus its mean, zero where invalid, on a grid padded so
+ * that every candidate shift stays inside it (no bounds checks in the inner loop) */
+#define PY 16
+#define PX 32
+#define RMAX 2400                       /* registration samples used (evenly thinned) */
+static float kEz[SHF + 2 * PY][SWF + 2 * PX], kEn[SHF + 2 * PY][SWF + 2 * PX];
+static int rg_o[3 * SMAX]; static float rg_v[3 * SMAX]; static int rg_n;
+
+static float st_score(int dy, int dx) {
+  const int off = dy * (SWF + 2 * PX) + dx; const float *ez = &kEz[0][0] - off, *en = &kEn[0][0] - off;
+  float acc = 0, n = 0;
+  for (int i = 0; i < rg_n; i++) { int o = rg_o[i]; acc += rg_v[i] * ez[o]; n += en[o]; }
+  float nmin = 0.3f * rg_n; return acc / (n > nmin ? n : nmin > 1 ? nmin : 1);
+}
+
+static void st_register(long g, float *d) {
+  long k = g - st_last; if (k < 1) k = 1;
+  float py = st_vel[0] * k, px = st_vel[1] * k; int cy = (int)lrintf(py), cx = (int)lrintf(px);
+  d[0] = py; d[1] = px;
+  if (cy < -PY + 8 || cy > PY - 8 || cx < -PX + 14 || cx > PX - 14) return;   /* faster than we can search */
+  /* keyframe estimate, triangle-blurred along the line (two running boxes of radius R/2) over valid cells */
+  memset(kEz, 0, sizeof kEz); memset(kEn, 0, sizeof kEn);
+  const int B = (int)(st_rad / 2 + 0.5f), x0 = (int)(SXR * SWF); double em = 0; int ne = 0;
+  static float e[SWF], v[SWF], t1[SWF], t2[SWF], ps[SWF + 1], pv[SWF + 1];
+  for (int y = 0; y < SHF; y++) {
+    for (int x = 0; x < SWF; x++) { int ok = kC[y][x] > 0.5f; v[x] = (float)ok; e[x] = ok ? kS[y][x] / kC[y][x] : 0; }
+    for (int pass = 0; pass < 2; pass++) {
+      float *a = pass ? t1 : e, *b = pass ? t2 : v;
+      ps[0] = pv[0] = 0; for (int x = 0; x < SWF; x++) { ps[x + 1] = ps[x] + a[x]; pv[x + 1] = pv[x] + b[x]; }
+      for (int x = 0; x < SWF; x++) {
+        int lo = x - B < 0 ? 0 : x - B, hi = x + B + 1 > SWF ? SWF : x + B + 1;
+        (pass ? e : t1)[x] = ps[hi] - ps[lo]; (pass ? v : t2)[x] = pv[hi] - pv[lo];
+      }
+    }
+    for (int x = x0; x < SWF; x++) if (v[x] > 0.5f) { float q = e[x] / v[x]; kEz[y + PY][x + PX] = q; kEn[y + PY][x + PX] = 1; em += q; ne++; }
+  }
+  if (ne < 1000) return;
+  em /= ne;
+  for (int y = 0; y < SHF; y++) for (int x = x0; x < SWF; x++) if (kEn[y + PY][x + PX] > 0) kEz[y + PY][x + PX] -= (float)em;
+  /* samples of fields g, g-1, g-2, moved by the predicted velocity, thinned evenly to RMAX */
+  int tot = 0;
+  for (int j = 0; j < 3; j++) { long h = g - st_fid[j]; if (h >= 0 && h <= 2) tot += st_fn[j]; }
+  int step = tot > RMAX ? (tot + RMAX - 1) / RMAX : 1, cnt = 0;
+  rg_n = 0; double vm = 0;
+  for (int j = 0; j < 3; j++) {
+    long h = g - st_fid[j]; if (h < 0 || h > 2) continue;
+    for (int i = 0; i < st_fn[j]; i++) {
+      if (cnt++ % step) continue;
+      float x = st_f[j][i].x16 / 65536.0f; if (x < SXR) continue;
+      int r = (int)lrintf(st_f[j][i].row + st_vel[0] * h) - cy, c = (int)lrintf(x * SWF - 0.5f + st_vel[1] * h) - cx;
+      if (r < -PY + 8 + 0 || r >= SHF + PY - 8 || c < -PX + 14 || c >= SWF + PX - 14) continue;
+      rg_o[rg_n] = (r + PY) * (SWF + 2 * PX) + (c + PX); rg_v[rg_n] = st_f[j][i].u; vm += rg_v[rg_n]; rg_n++;
+    }
+  }
+  if (rg_n < 200) return;
+  vm /= rg_n; for (int i = 0; i < rg_n; i++) rg_v[i] -= (float)vm;
+  /* candidates dy -6..6, dx -12..12 around the prediction: coarse 2x2 grid, then hill-climb on the fine grid */
+  static float sc[13][25]; static uint8_t done[13][25]; memset(done, 0, sizeof done);
+  int by = 0, bx = 0; float best = -1e30f;
+  for (int j = 0; j < 13; j += 2) for (int i = 0; i < 25; i += 2) {
+    sc[j][i] = st_score(j - 6, i - 12); done[j][i] = 1;
+    if (sc[j][i] > best) { best = sc[j][i]; by = j; bx = i; }
+  }
+  for (int pass = 0; pass < 6; pass++) {
+    int moved = 0, oy = by, ox = bx;
+    for (int j = oy - 1; j <= oy + 1; j++) for (int i = ox - 1; i <= ox + 1; i++) {
+      if (j < 0 || j > 12 || i < 0 || i > 24) continue;
+      if (!done[j][i]) { sc[j][i] = st_score(j - 6, i - 12); done[j][i] = 1; }
+      if (sc[j][i] > best) { best = sc[j][i]; by = j; bx = i; moved = 1; }
+    }
+    if (!moved) break;
+  }
+  float sy = 0, sx = 0;
+  if (by > 0 && by < 12) {
+    if (!done[by - 1][bx]) { sc[by - 1][bx] = st_score(by - 7, bx - 12); done[by - 1][bx] = 1; }
+    if (!done[by + 1][bx]) { sc[by + 1][bx] = st_score(by - 5, bx - 12); done[by + 1][bx] = 1; }
+    float a = sc[by - 1][bx], b = sc[by + 1][bx], den = a - 2 * best + b; if (den < 0) sy = 0.5f * (a - b) / den;
+  }
+  if (bx > 0 && bx < 24) {
+    if (!done[by][bx - 1]) { sc[by][bx - 1] = st_score(by - 6, bx - 13); done[by][bx - 1] = 1; }
+    if (!done[by][bx + 1]) { sc[by][bx + 1] = st_score(by - 6, bx - 11); done[by][bx + 1] = 1; }
+    float a = sc[by][bx - 1], b = sc[by][bx + 1], den = a - 2 * best + b; if (den < 0) sx = 0.5f * (a - b) / den;
+  }
+  sy = sy > 0.5f ? 0.5f : sy < -0.5f ? -0.5f : sy;
+  sx = sx > 0.5f ? 0.5f : sx < -0.5f ? -0.5f : sx;
+  d[0] = cy + by - 6 + sy; d[1] = cx + bx - 12 + sx;
+}
+
+/* one complete field: g = field index (2 * frame + parity), samples s[0..n) */
+static void st_field(long g, int parity, const struct ssamp *s, int n) {
+  if (st_last >= 0 && (g <= st_last || g - st_last > 30)) st_reset();   /* timing jump: start again */
+  int slot = (int)(g % 3);
+  if (n > SMAX) n = SMAX;
+  memcpy(st_f[slot], s, n * sizeof *s); st_fn[slot] = n; st_fid[slot] = g;
+  long k = st_last >= 0 ? g - st_last : 1;
+  if (st_have) {
+    float d[2]; st_register(g, d);
+    st_vel[0] = 0.7f * st_vel[0] + 0.3f * d[0] / k; st_vel[1] = 0.7f * st_vel[1] + 0.3f * d[1] / k;
+    st_d[0] = d[0] / k; st_d[1] = d[1] / k;
+    if (fabsf(d[0]) > 0.02f || fabsf(d[1]) > 0.02f) st_shift2(d[0], d[1]);
+  }
+  float lam = powf(st_lam, (float)k);
+  for (int y = 0; y < SHF; y++) for (int x = 0; x < SWF; x++) { kS[y][x] *= lam; kC[y][x] *= lam; }
+  const int R = (int)ceilf(st_rad);
+  for (int i = 0; i < n; i++) {
+    float x = s[i].x16 / 65536.0f; int r = s[i].row; if (x < SX0 || r < 0 || r >= SHF) continue;
+    float c0 = x * SWF - 0.5f; int ci = (int)lrintf(c0);
+    for (int dc = -R; dc <= R; dc++) {
+      int c = ci + dc; if (c < 0 || c >= SWF) continue;
+      float w = 1.0f - fabsf(c - c0) / st_rad; if (w <= 0) continue;
+      kS[r][c] += w * s[i].u; kC[r][c] += w;
+    }
+  }
+  st_have = 1; st_last = g;
+  for (int y = 0; y < SHF; y++) for (int x = 0; x < SWF; x++) st_out[parity][y][x] = kC[y][x] > 0.2f ? kS[y][x] / kC[y][x] : SNONE;
+}
+
+/* sample stream -> fields: feed samples in time order; a new field index closes the previous field */
+static struct ssamp st_cur[SMAX]; static int st_curn; static long st_curg = -1; static int st_curp;
+static int st_push(long g, int parity, int row, float x, float u) {
+  int closed = 0;
+  if (g != st_curg) {
+    if (st_curg >= 0 && st_curn) { st_field(st_curg, st_curp, st_cur, st_curn); closed = 1; }
+    st_curg = g; st_curp = parity; st_curn = 0;
+  }
+  if (st_curn < SMAX && row >= 0 && row < SHF) {
+    st_cur[st_curn].row = (int16_t)row; st_cur[st_curn].x16 = (uint16_t)(x * 65535.0f); st_cur[st_curn].u = u; st_curn++;
+  }
+  return closed;
+}

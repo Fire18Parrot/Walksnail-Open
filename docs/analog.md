@@ -95,3 +95,20 @@ The full story, including what did not work, is in
 [analysis/rtos-iq-hunt.md](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/analysis/rtos-iq-hunt.md):
 the search for a raw I/Q tap, the slope-detection discovery, the gain-loop measurements, the
 frame-timing registers, the colour investigation and the full address-map sweep.
+
+Routes closed most recently (December 2026):
+
+- **The decoder's de-interleave buffer** (`0x30170000`) responds to the analog signal as
+  ~192 frequency cells per decode (~12.6 kHz apart, ~2.4 MHz wide), but carries no usable phase
+  and its rows are not in time order, so no picture comes out of it.
+- **The sweep energy detector** (`0x528`) latches once per 7.16 ms radio frame whatever its
+  integration window is set to (tested on hardware), so it is slower than the gain loop.
+- **The RF calibration routine, the frequency-offset estimator and the packet buffers** hold
+  no sample data.
+
+The gain loop (about 190,000 values a second) remains the fastest signal-carrying register.
+Code and raw captures for all of this are in
+[`research/`](https://github.com/Fire18Parrot/Walksnail-Open/tree/main/research) and the
+[research-data-2026-12](https://github.com/Fire18Parrot/Walksnail-Open/releases/tag/research-data-2026-12)
+release.
+

@@ -26,6 +26,43 @@ Walksnail-Open images. **You cannot skip this step and start with the modified
 > The passwords are lowercase exactly:
 > **root / `artosyn`** and **U-Boot / `welcome2anddy`**.
 
+## Where the passwords live (why they survive each step)
+
+Neither password is stored in the user partitions, so wiping or replacing
+`userapp` never resets them. Each one lives inside a single flash image and
+changes only when that image is rewritten:
+
+| Password | Stored in | Replaced by |
+|---|---|---|
+| Linux `root` | `/etc/passwd` inside the **kernel's built-in initramfs** (`/etc/shadow` is empty) | anything that writes the `kernel` partition |
+| U-Boot console | the **`uboot0`** image | anything that writes `uboot0` |
+
+What each step writes, and the passwords afterwards:
+
+| After step | `kernel` | `uboot0` | root | U-Boot |
+|---|---|---|---|---|
+| Stock 39.44.18 | gnd2426 (stock) | 39 build | unknown | unknown |
+| 2. Alpha 20.22.4 OTA | alpha | alpha | `artosyn` | `welcome2anddy` |
+| 3. Official 39.44.18 OTA | **alpha (kept: the 39 OTA has no kernel)** | 39 build | `artosyn` | unknown |
+| 4. Patched U-Boot from Linux | alpha | patched | `artosyn` | `welcome2anddy` |
+| 5. Patched kernel from U-Boot | gnd2426 **with the hash patched to `artosyn`** | patched | `artosyn` | `welcome2anddy` |
+
+- The **39.44.18 OTA ships no kernel** (it writes `env0`, `optee0`, `uboot0`,
+  `dtb0`, `userapp0`, `uiapp` and `a7_rtos`), so the alpha kernel and its
+  `artosyn` root survive step 3. Verified on hardware.
+- Step 3 does overwrite `uboot0`, which is why step 4 restores the patched U-Boot
+  from the still-working Linux root shell.
+- Step 5 installs **gnd2426**, the newest V1 kernel (from the last firmware
+  that updated the kernel). The stock image carries the unknown hash;
+  [`tools/patch-kernel-root.py`](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/tools/patch-kernel-root.py)
+  swaps it for the `artosyn` hash and recomputes the uImage CRCs. After this the
+  goggles run the latest kernel and the 39.44.18 userland with known root.
+- **Future official OTAs:** an OTA that contains `uboot0` resets the U-Boot
+  password, and one that contains a kernel resets root. Before applying any
+  newer OTA, list its partitions (`tools/otra_extract.py`); if it carries a
+  kernel, re-flash the patched kernel afterwards from U-Boot. If root is lost
+  but U-Boot still accepts `welcome2anddy`, step 5 alone restores it.
+
 ## What you need
 
 - A **3.3 V** USB-to-UART adapter (do **not** use 5 V or RS-232 levels).
@@ -277,6 +314,24 @@ These are absolute offsets for U-Boot's `qspi update`; it does not add
 - Menu flicker is the stock UI repainting its OSD over the menu.
 - Disable a plugin at boot:
   `/local/plugins/pluginctl disable webui` (or `modmenu`).
+
+## FAQ
+
+- **My SD card slot doesn't work.** A user reports that the updater also reads
+  the update image from a **USB flash drive on a micro-USB OTG adapter**, with no
+  external power for the drive. The U-Boot steps (`fatload mmc 0:1 …`) still
+  read from the SD slot; without a working slot, write those images from Linux
+  only where the guide says it is safe (`uboot0`), or ask on Discord first.
+- **Can I skip the alpha firmware?** No. It is the only signed image with known
+  passwords; see the tables above.
+- **Will a factory reset or a `userapp` reflash bring back the unknown password?**
+  No. Root is in the kernel and the U-Boot password is in `uboot0`.
+- **Can the V1 receive Walksnail Avatar V2/Mini 1S, or other-brand HD VTXs?**
+  Not yet. Cross-compatibility needs firmware patching and is being worked on;
+  follow the Discord for progress.
+- **Analog video?** The V1 hardware cannot demodulate FM video directly. The
+  closest result is a low-resolution image from the receiver's gain control; see
+  [Analog](analog.html).
 
 ## Getting help
 

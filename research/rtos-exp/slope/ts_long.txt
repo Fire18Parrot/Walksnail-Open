@@ -1,0 +1,7 @@
+# 9600 sweeps in 2.01 s (209.0 us per sweep)
+408 chg  86.08% distinct16     1 min 1a100000 max 2d100000
+40c chg  91.42% distinct16    11 min 1d102010 max 2a102a10
+410 chg  28.35% distinct16     5 min 00002910 max 00002f10
+608 chg  86.04% distinct16     1 min 1a100000 max 2d100000
+60c chg  91.33% distinct16    11 min 1d102010 max 2a102a10
+610 chg  28.25% distinct16     5 min 00002910 max 00002f10

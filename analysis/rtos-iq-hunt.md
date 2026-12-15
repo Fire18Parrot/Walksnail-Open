@@ -1725,3 +1725,56 @@ post-sweep state (frame search still running). `0x800–0xfff` mirrors `0x000–
 - **Verdict:** no register updates at video rate. The fastest signal-dependent value (`0x548`) arrives at most
   every ~143 µs, and only inside bursts. Analog video needs ≥ ~1 MHz; even one value per line needs 15.6 kHz.
   The FM-demodulator-via-estimator route is closed.
+
+### AGC + decoder fusion: saved-data check (2026-12-11)
+
+Idea: if the decoder rows are short-time magnitude spectra of the FM carrier, each row is a brightness
+histogram of ~1 scan line, which could fix the AGC picture's tone curve. Check on saved 16-snapshot
+captures (`slope/eqbit/off_5917|off_5500.bin`, `slope/b13/off_vtx|off_empty.bin`; 288 rows × 192 carriers,
+`layout/cells.py` with `L=147456`):
+- Raw row-to-row correlation is dominated by a fixed layout pattern (peaks at row lags 96/192, the same
+  row index correlates across snapshots at +0.3–0.4) that is **identical on the empty channel**.
+- With the fixed per-(row, carrier) pattern and per-row level removed, VTX rows vary more than empty ones
+  (log-power residual sd 1.38–1.44 vs 1.13–1.14), but neighbouring rows are no more alike on VTX
+  (lag 1: +0.10–0.15, lags 2–50: ~0) than on the empty channel. Consecutive lines of a static scene
+  would be near-identical, so the rows are either not time-ordered lines or carry no brightness histogram.
+- No change of scene exists in any saved capture, so the decisive test (camera covered vs bright light,
+  watching whether energy moves between carriers) is still to run. Expectation: low.
+
+### Address-like baseband words (2026-12-11)
+
+Full BB dump (`0x000–0x3fc`, dead-decoder state) filtered for values in `0x30xxxxxx` / `0x8xxxxxxx`.
+Real buffer pointers: `0x01c` = `0x82000000`, `0x308` = `0x30170000`, `0x340` = `0x30140000`, and two
+not noted before, **`0x35c` = `0x82000000`, `0x364` = `0x82080000`**. All other hits are control words.
+The boot tables (`bb_init_table_a/b`, `0x8a0915ec`/`0x8a0927d4`) write `0x308` = `0x83000000`,
+`0x340` = `0x81000000`, `0x35c` = `0x82000000`, `0x364` = `0x82080000`. Runtime code moves
+`0x308`/`0x340` to the `0x301x0000` SRAM buffers, but no code changes `0x35c`/`0x364` after boot.
+`0x82000000` is not reserved memory in the Linux DT (only ICC `0x83840000`, cfg-dtb `0x83820000` and
+the RTOS `0x8a000000` are). If the engine behind `0x35c`/`0x364` were active it would be writing into
+Linux-owned RAM, so it is most likely idle or a boot default; it sits in the `0x340` (LDPC/HARQ) register group.
+**[I]** post-demod HARQ buffers, not samples. Unverified on hardware.
+
+### Sweep energy detector: window and trigger (2026-12-11, static)
+
+Question: can the `0x528`/`0x52c` energy detector (one value per ~7.2 ms) be made to update near 1 µs?
+- **[C] Window length = BB `0x0b4` bits 15:0.** `phy_sys_energy_detec_time_cfg` (`0x8a065c34`) writes `0x589f`
+  (slot bw 4) or `0x8c61` (bw 5); in the other mode it calls `FUN_8a078d38`, which writes the **same value to
+  `0x0b4[15:0]` and to the RX-slot length in `0x0a4[31:16]`** (per slot-CP case: `0x1640`, `0x2551`, `0x4373`,
+  `0x7fb8`; bw 5 halves them). The boot tables write `0x0b4` = `0x0359xxxx` with the same low halves.
+  Live: `0x0b4` = `0x03594373`, i.e. the window equals the whole RX slot.
+- **[I] Units ~0.3 µs.** `0x4373` (17,267) ≈ a 5–6 ms RX slot of the 7.16 ms frame, consistent with
+  `0x8000` ≈ 10.5 ms. So the detector integrates over the entire RX slot and latches once per frame,
+  which is the ~139 Hz update. 1 µs ≈ 3 units.
+- **Sweep setup (`phy_fs_start` helpers):** `0x180` bit 31 set and `0x184[7:0]` = `0x3c` (`FUN_8a078540`),
+  `0x0c4` bit 10 (`FUN_8a078568`), `0x180[26:24]` = bandwidth and `0x224` bits 14/15 (`FUN_8a078484`),
+  `0x224` bits 16–23 (`FUN_8a0784f0`). `freq_sweep_isr` reads `0x528` once per interrupt.
+- **Open question (hardware):** does a short window give more updates (detector re-arms within the slot),
+  or one short measurement per slot (still ~139 Hz)? The code only ever sets window = slot. Test: set
+  `0x0b4[15:0]` to e.g. `0x0010` (~5 µs) with the LO pinned, measure the `0x528` change rate (`bbrate
+  WATCH=0x528,0x52c`), restore. `0x0b4` was bit-swept only against the AGC period, never against `0x528`.
+- **[C] Hardware test (2026-12-11, fresh boot, LO pinned at 5923 MHz, `bbrate WATCH=0x528,0x52c,0x0b4,0x560`,
+  1 s each, log scratch `edtest.txt`):** `0x0b4` stock `0x03594373` → 139 changes/s, median interval 7,163 µs;
+  window `0x0010` → 146/s, median 7,163 µs; window `0x0100` → 147/s, median 7,163 µs; restored → 139/s.
+  `0x0b4` held its value throughout (the RTOS did not rewrite it). **The detector latches once per 7.16 ms
+  frame whatever the window**: a short window gives one short measurement per frame, not more updates.
+  The few extra changes (min interval ~1.6 ms) are not a new rate. Restored exactly. **Route closed.**

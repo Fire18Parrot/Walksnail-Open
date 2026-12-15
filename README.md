@@ -88,8 +88,11 @@ the reproducible build is in [`docs/prebuilt.md`](docs/prebuilt.md).
 **On a stock unit you must root it first.** The chain is: signed alpha 20.22.4
 (renamed to a higher filename version) → official 39.44.18 OTA → patched U-Boot
 → Walksnail-Open `userapp` + kernel. The alpha flash is the only way to get the known
-root (`artosyn`) and U-Boot (`welcome2anddy`) credentials. See the guide for the
-full sequence and offsets.
+root (`artosyn`) and U-Boot (`welcome2anddy`) credentials. Root lives in the
+kernel's built-in initramfs and the U-Boot password in `uboot0`, so neither is
+reset by a `userapp` reflash; the guide's
+["Where the passwords live"](docs/install.md#where-the-passwords-live-why-they-survive-each-step)
+table shows what each step writes. See the guide for the full sequence and offsets.
 
 Once rooted (or after the full image is installed), the plugin-only path is:
 
@@ -111,6 +114,7 @@ boot are optional; see the guide.
 analysis/        reverse-engineering notes and inventories
 flash/           U-Boot flash procedure, staging helper, checksums
 plugin-layer/    source of the /local/plugins layer installed on the goggles
+research/        experiment code and small results behind the analog notes (captures: release asset)
 tools/           host-side RE helpers, OTA/DTB tools, and the -M artosyn QEMU machine
 work/            extracted firmware, decompressed trees, built images, QEMU (local only)
 extracted/       original vendor firmware packages and unpacked UI assets (local only)
@@ -130,6 +134,7 @@ extracted/       original vendor firmware packages and unpacked UI assets (local
 | `tools/plugin-test.sh` | host-side lifecycle test for the plugin layer |
 | `tools/qemu/artosyn.c` + `artosyn-machine.patch` | the minimal AR9201 `-M artosyn` system machine |
 | `tools/qemu/firmware-test.sh` | QEMU harness: user mode, UI, and kernel bring-up |
+| `tools/analog/` | on-goggles analog probes and the live preview (`avlive`) |
 
 ## Repository scope
 
@@ -139,7 +144,8 @@ extracted vendor trees are **not committed**; they stay in the local `work/` and
 `extracted/` directories. The analysis documents name the exact files, offsets
 and symbols so results can be reproduced from a legally obtained firmware
 image. The Walksnail-Open-built images are published as **GitHub Release assets**
-(`images-39.44.18`), not in the git tree; `tools/build-userapp-image.sh` and
+(`images-39.44.18`), not in the git tree; the analog research captures are the
+`research-data-2026-12` release asset; `tools/build-userapp-image.sh` and
 [`docs/prebuilt.md`](docs/prebuilt.md) reproduce them from an official OTA.
 
 ## Build the base image
