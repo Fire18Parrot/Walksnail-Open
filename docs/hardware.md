@@ -30,7 +30,7 @@ and the Linux root login are password-protected; see
 and [vtx-root.md](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/analysis/vtx-root.md)
 for what's been found out about each.
 
-On the unit these pads were found on, the USB-C port is physically
+On the unit these pads were found on, the USB port is physically
 non-functional (a pre-existing hardware fault, not something this project
 caused), which is what made finding this console worthwhile in the first
 place — see `vtx-root.md` for why that also rules out the USB-storage-based

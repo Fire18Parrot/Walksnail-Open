@@ -71,7 +71,7 @@ unit rather than the goggles) has turned up:
   (a genuine kernel spinlock, not a timing issue). Details:
   [`analysis/qemu.md`](analysis/qemu.md).
 - **The VTX's SD/storage-chip password-reset injection path is a hardware
-  dead end on units with a broken USB-C port**: the clean-system upgrade
+  dead end on units with a broken USB port**: the clean-system upgrade
   scanner (`ar_fpv_upgrade`) only looks at externally-mounted USB storage
   (the VTX acting as USB host), not the VTX's own storage chip (exposed the
   other way around, as a USB gadget). No physical SD slot exists as an

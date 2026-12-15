@@ -778,7 +778,7 @@ inspection, not MSP-related): `ttyS0`, wired to both **U-Boot** and the
 path, not because they were wrong, but because they're simply a different
 UART than the one that matters for console access.
 
-The VTX's own USB-C port is physically broken (unrelated to anything done in
+The VTX's own USB port is physically broken (unrelated to anything done in
 this project — a pre-existing hardware fault), so these pads, soldered to a
 USB-TTL adapter, are the primary working access path now. Confirmed live over
 this console:
@@ -812,7 +812,7 @@ mass-storage device plugged into the VTX acting as USB host** — not the
 VTX's own storage chip, which is exposed the other way around (VTX as a USB
 *device*/gadget to whatever it's plugged into).
 
-Since the VTX's own USB-C port is physically broken, it cannot act as USB
+Since the VTX's own USB port is physically broken, it cannot act as USB
 host at all, regardless of pin/firmware details. **The prepared
 SD/storage-chip password-reset injection
 (`Avatar_Sky_39.44.19.;cd ..;...;sh x;.img`, §2) cannot work on this specific
