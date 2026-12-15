@@ -35,6 +35,7 @@ typedef struct {
   int    npx;         /* pixels per whole line */
   int    comb;        /* 1: 1H comb for luma/chroma separation */
   int    colour;      /* 1: decode chroma */
+  int    noline;      /* 1: profile only (skip the per-line decode) */
   int    verbose;
 } iq_cfg;
 
@@ -45,7 +46,7 @@ typedef struct {
   float   *ring;
   uint64_t n;
   /* dc + discriminator */
-  double  dci, dcq;
+  float   dci, dcq;
   float   last_i, last_q;
   int     have_last;
   /* slice */
@@ -73,6 +74,9 @@ typedef struct {
   uint32_t fields, lines;
   double  burst_amp, burst_phase;
   int     have_burst;
+  /* sine table for the colour demodulator: sin/cos at 4096 points of a cycle */
+  float   *ct, *st;
+  int     tab_ok;
   double  dc_alpha;
   /* 4th-order Butterworth low-pass on the demodulated composite (anti-alias before the
    * line-locked pixel grid) */
@@ -146,6 +150,7 @@ static inline int iq_init(iq_dec *d, const iq_cfg *cfg) {
   d->sync_min = 1e9f; d->sync_max = -1e9f;
   d->h = d->fs / IQ_LINE_NTSC;
   d->polarity = 1;
+  d->ct = 0; d->st = 0; d->tab_ok = 0;
   d->field = 1;          /* the first vertical sync starts field 0 */
   d->burst_amp = 0.2;
   /* low-pass: 5 MHz, or 0.22 fs for a slow tap */
@@ -174,6 +179,15 @@ static inline int iq_init(iq_dec *d, const iq_cfg *cfg) {
   }
   iq_use_std(d, d->c.std);
   return 0;
+}
+
+/* The colour demodulator needs sin/cos of a phase that advances by a fixed step per
+ * pixel.  Worth a table: the naive version calls sin+cos once per tap per pixel, 169 M
+ * calls a second at NTSC line rate, and that alone made the A7 30x too slow. */
+static inline void iq_set_tables(iq_dec *d, float *ct, float *st) {
+  d->ct = ct; d->st = st;
+  for (int i = 0; i < 4096; i++) { double a = 2 * IQ_PI * i / 4096; ct[i] = (float)cos(a); st[i] = (float)sin(a); }
+  d->tab_ok = 1;
 }
 
 /* ---------- per-line decode ---------- */
@@ -215,22 +229,27 @@ static inline void iq_line_decode(iq_dec *d) {
   }
 
   /* --- chroma --- */
-  if (d->c.colour && d->have_burst && d->burst_amp > 0.015) {
-    double spc = np / (fsc * T);                 /* samples per subcarrier cycle */
+  if (d->c.colour && d->have_burst && d->burst_amp > 0.015 && d->tab_ok) {
+    double spc = np / (fsc * T);
     int half = (int)(spc + 0.5); if (half < 2) half = 2; if (half > 32) half = 32;
-    /* the coherent average halves the amplitude; 0.20 is the burst in normalised units */
     double g = 0.40 / (d->burst_amp > 1e-3 ? d->burst_amp : 1e-3);
+    const double sc = 4096.0 / (2 * IQ_PI);
+    static float ch[IQL_MAXPX];
+    for (k = 0; k < np; k++) ch[k] = d->line[k] - d->yline[k];
+    long base = lrint((dph * 0.0 + d->burst_phase) * sc);
+    long step = lrint(dph * sc);
     for (k = 0; k < np; k++) {
-      double u = 0, v = 0; int n = 0;
+      long i0 = base + step * k;
+      float u = 0, v = 0; int n = 0;
       for (int j = -half; j <= half; j++) {
         int kk = k + j; if (kk < 0 || kk >= np) continue;
-        double ph = dph * kk + d->burst_phase;
-        float ch = d->line[kk] - d->yline[kk];
-        u += ch * cos(ph); v += ch * sin(ph); n++;
+        int idx = (int)((i0 + step * j) & 4095);
+        float c = ch[kk];
+        u += c * d->ct[idx]; v += c * d->st[idx]; n++;
       }
       if (n) { u /= n; v /= n; }
-      d->uline[k] = (float)(u * g);
-      d->vline[k] = (float)(v * g);
+      d->uline[k] = u * (float)g;
+      d->vline[k] = v * (float)g;
     }
   } else {
     memset(d->uline, 0, sizeof(float) * np);
@@ -260,6 +279,7 @@ static inline void iq_line_rgb(iq_dec *d, int row) {
 /* Process one complete line: ring holds [last_line, t_low). */
 static inline void iq_finish_line(iq_dec *d, double dt) {
   if (!d->have_vsync) return;
+  if (d->c.noline) { d->lines++; return; }
   int row = d->line_no - d->vfirst;
   if (row < -1 || row > d->vlines) return;
   const int np = d->c.npx;
@@ -292,9 +312,9 @@ static inline void iq_reset_timing(iq_dec *d) {
 }
 
 static inline void iq_feed(iq_dec *d, int8_t I, int8_t Q) {
-  d->dci += d->dc_alpha * ((double)I - d->dci);
-  d->dcq += d->dc_alpha * ((double)Q - d->dcq);
-  float i = (float)(I - d->dci), q = (float)(Q - d->dcq);
+  d->dci += (float)d->dc_alpha * ((float)I - d->dci);
+  d->dcq += (float)d->dc_alpha * ((float)Q - d->dcq);
+  float i = (float)I - d->dci, q = (float)Q - d->dcq;
   float v = 0;
   if (d->have_last) {
     float n = d->last_i * q - d->last_q * i;

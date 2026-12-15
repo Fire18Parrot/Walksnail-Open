@@ -16,6 +16,7 @@ header_pages:
   - hardware.md
   - plugin-api.md
   - modmenu.md
+  - wifi.md
   - doom.md
   - webui.md
 defaults:

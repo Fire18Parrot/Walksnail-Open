@@ -16,3 +16,7 @@ rfpoll
 wordph
 iqrecv
 iqtest
+chainfast
+chainlag
+rfwatch
+slotbw

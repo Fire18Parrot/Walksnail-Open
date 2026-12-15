@@ -1,0 +1,11 @@
+--- a/src/receiver.cpp
++++ b/src/receiver.cpp
+@@ -74,7 +74,7 @@
+ #endif
+   c.la.igi = cur.agc ? -1 : Receiver::igi_for(cur.gain_db, caps.cu);
+   c.la.no_cca = !cur.agc;
+-  c.la.dfir = caps.cu ? 0 : Receiver::dfir_for(width, cur.rate_sel, cur.agc); // (8822C: 0, devourer's follows the width)
++  c.la.dfir = Receiver::dfir_for(width, cur.rate_sel, cur.agc); // explicit on every chip (CU too)
+   if (!caps.cu)
+     c.la.dma_type = kDmaBothPaths8822b;
+   c.gapped = cur.rate_sel < caps.min_rate_sel;

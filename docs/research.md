@@ -78,6 +78,10 @@ Each document separates confirmed facts from inference and speculation.
 [`research/`](https://github.com/Fire18Parrot/Walksnail-Open/tree/main/research) holds the experiment
 code and small text results behind the analog notes: RTOS probe payloads, the address-space sweep,
 the AGC capture tools, analysis and simulation scripts, and the decoder-buffer parser.
+[`research/dongle-sdr/`](https://github.com/Fire18Parrot/Walksnail-Open/tree/main/research/dongle-sdr) is the
+PC-side analog reference receiver (a Realtek USB Wi-Fi adapter as a raw-I/Q SDR, on top of
+[snokvist/wifi-sdr](https://github.com/snokvist/wifi-sdr)); its I/Q captures of the analog VTX are a second
+asset in the same release.
 
 The raw captures (decoder-buffer snapshots on the VTX channel and on an empty channel, AGC captures,
 LO sweeps, register logs and plots; about 2 GB unpacked) are a release asset:

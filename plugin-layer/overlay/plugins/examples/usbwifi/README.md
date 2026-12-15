@@ -152,10 +152,10 @@ boot (`fbmirror-up.sh`, watched once a second by `start.sh`).
 URLs (replace the IP with the one `apply-creds.sh` reports):
 
 ```
-http://192.168.50.84:8088/          HTML page with the live image
-http://192.168.50.84:8088/frame.jpg single JPEG (nice for scripts)
-http://192.168.50.84:8088/stream.mjpg  raw MJPEG (VLC, ffmpeg)
-http://192.168.50.84:8088/info      current settings
+http://<goggles-ip>:8088/          HTML page with the live image
+http://<goggles-ip>:8088/frame.jpg single JPEG (nice for scripts)
+http://<goggles-ip>:8088/stream.mjpg  raw MJPEG (VLC, ffmpeg)
+http://<goggles-ip>:8088/info      current settings
 ```
 
 Notes:

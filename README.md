@@ -42,6 +42,9 @@ FPV reception is one possible feature, not the only one.
   [`plugin-layer/overlay/plugins/keyshim/README.md`](plugin-layer/overlay/plugins/keyshim/README.md).
 - `doom` plugin: Doom on the goggles' screen with the glass keys (bring your own
   WAD); see [`plugin-layer/overlay/plugins/examples/doom/README.md`](plugin-layer/overlay/plugins/examples/doom/README.md).
+- Wi-Fi mod (`usbwifi` plugin, experimental): a Realtek USB Wi-Fi adapter on the
+  USB-C port joins your network through a captive-portal setup, with SSH and a
+  live screen mirror at `:8088`; see [`docs/wifi.md`](docs/wifi.md).
 - One-time flash procedure documented in `flash/README.md`.
 
 ## Recent discoveries
@@ -114,7 +117,7 @@ boot are optional; see the guide.
 analysis/        reverse-engineering notes and inventories
 flash/           U-Boot flash procedure, staging helper, checksums
 plugin-layer/    source of the /local/plugins layer installed on the goggles
-research/        experiment code and small results behind the analog notes (captures: release asset)
+research/        experiment code, USB-adapter SDR scripts and small results behind the analog notes (captures: release asset)
 tools/           host-side RE helpers, OTA/DTB tools, and the -M artosyn QEMU machine
 work/            extracted firmware, decompressed trees, built images, QEMU (local only)
 extracted/       original vendor firmware packages and unpacked UI assets (local only)

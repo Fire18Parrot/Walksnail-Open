@@ -67,6 +67,8 @@ work can be reproduced from a legally obtained image.
 - [Plugin API](plugin-api.html) — manifest, lifecycle, CLI, video integration
 - [Mod menu](modmenu.html) — hold BACK for an on-screen menu; plugins, files, script runner
 - [Web mod menu](webui.html) — browser UI over USB; plugins, files, script runner
+- [Wi-Fi mod](wifi.html) — USB Wi-Fi adapter: join your network, SSH, live screen mirror (experimental)
+- [Analog](analog.html) — low-resolution analog picture from the receiver gain loop
 - [Flash guide](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/flash/README.md)
 - [Plugin layer source](https://github.com/Fire18Parrot/Walksnail-Open/tree/main/plugin-layer)
 - [QEMU machine](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/tools/qemu/artosyn.c)

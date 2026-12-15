@@ -31,6 +31,9 @@
 #include <sys/mman.h>
 #include <time.h>
 #include <unistd.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
 
 #include "iqlib.h"
 
@@ -102,7 +105,11 @@ static iq_dec *new_dec(double fs) {
   if (!d) return 0;
   iq_cfg cfg; memset(&cfg, 0, sizeof cfg);
   cfg.fs = fs; cfg.std = 1; cfg.npx = 768; cfg.colour = 1; cfg.comb = 1;
+  if (getenv("IQ_NOCOLOUR")) cfg.colour = 0;
+  if (getenv("IQ_NOLINE")) cfg.noline = 1;
   if (iq_init(d, &cfg)) { free(d); return 0; }
+  static float ct[4096], st[4096];
+  iq_set_tables(d, ct, st);
   d->ring = calloc(d->ring_n, sizeof(float));
   if (!d->ring) { free(d); return 0; }
   return d;
@@ -221,6 +228,7 @@ static const struct watch_ok watch_ok[] = {
   { 0x60600000u, 0x1000 },   /* the only other live block (analysis/rtos-iq-hunt.md) */
   { 0x60608000u, 0x1000 },
   { 0x60609000u, 0x1000 },
+  { 0x60632000u, 0x1000 },   /* the loader's "ADC block" (analysis/rtos-iq-hunt.md) */
 };
 
 static int cmd_watch(uint32_t addr, int ms, int width) {
@@ -254,6 +262,104 @@ static int cmd_watch(uint32_t addr, int ms, int width) {
   return 0;
 }
 
+/* ---------------------------------------------------------------- gatesweep */
+
+/* The AR8030 tap has no enable bit, but the AR9201 is a different integration: the sample
+ * path may be gated by a receive-configuration field.  Flip one bit of the per-user receive
+ * words at a time and watch the dead registers for any sign of life (a sample-rate tap
+ * changes between two back-to-back reads).  Everything is restored after each trial. */
+static int cmd_gatesweep(int ms) {
+  (void)ms;
+  static const uint32_t words[] = { 0x150, 0x158, 0x160, 0x168, 0x170, 0x178, 0x180, 0x188, 0x190, 0x198, 0x1a0, 0x1a8 };
+  static const uint32_t watch[] = { 0x460, 0x464, 0x468, 0x46c, 0x470, 0x474, 0x49c, 0x4a0,
+                                    0x4a4, 0x4a8, 0x4ac, 0x4b0, 0x4c0, 0x4d0, 0x4e0, 0x4f0 };
+  int fd = open("/dev/mem", O_RDWR | O_SYNC);
+  if (fd < 0) { perror("/dev/mem"); return 1; }
+  volatile uint8_t *m = mmap(0, 0x1000, PROT_READ | PROT_WRITE, MAP_SHARED, fd, BB_BASE);
+  close(fd);
+  if (m == MAP_FAILED) { perror("mmap"); return 1; }
+  int hits = 0, trials = 0;
+  for (unsigned w = 0; w < sizeof words / sizeof words[0] && !stop; w++) {
+    uint32_t addr = words[w];
+    for (int b = 0; b < 32 && !stop; b++) {
+      if (addr == 0x150 && b == 31) continue;          /* documented: freezes the radio if held */
+      uint32_t orig = bb[addr / 4];
+      bb[addr / 4] = orig ^ (1u << b);
+      usleep(2000);
+      int ch = 0;
+      for (unsigned k = 0; k < sizeof watch / sizeof watch[0]; k++) {
+        uint32_t v1 = bb[watch[k] / 4];
+        uint32_t v2 = bb[watch[k] / 4];
+        if (v1 != v2) ch |= 1 << k;
+      }
+      bb[addr / 4] = orig;
+      trials++;
+      if (ch) {
+        hits++;
+        fprintf(stderr, "  %03x bit %2d: watch words changed: ", addr, b);
+        for (unsigned k = 0; k < sizeof watch / sizeof watch[0]; k++) if (ch & (1 << k)) fprintf(stderr, "%03x ", watch[k]);
+        fprintf(stderr, "\n");
+      }
+    }
+  }
+  fprintf(stderr, "gatesweep: %d trials, %d hits\n", trials, hits);
+  return 0;
+}
+
+/* ---------------------------------------------------------------- tone */
+
+/* Does a register carry the analog video?  Read it at max rate with cycle stamps and
+ * measure the coherence (normalised DFT magnitude) at the TV line rates.  Works for any
+ * word, scalar or complex, at any read rate: the stamps carry the timing. */
+static int cmd_tone(uint32_t addr, int chain_b, int width, int ms) {
+  const struct watch_ok *ok = 0;
+  for (unsigned k = 0; k < sizeof watch_ok / sizeof watch_ok[0]; k++)
+    if (addr >= watch_ok[k].base && addr < watch_ok[k].base + watch_ok[k].size) ok = &watch_ok[k];
+  if (!ok) { fprintf(stderr, "tone: %08x is not in a block known to read safely\n", addr); return 2; }
+  int fd = open("/dev/mem", O_RDWR | O_SYNC);
+  if (fd < 0) { perror("/dev/mem"); return 1; }
+  volatile uint8_t *m = mmap(0, ok->size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, ok->base);
+  close(fd);
+  if (m == MAP_FAILED) { perror("mmap"); return 1; }
+  volatile uint8_t *p = m + (addr - ok->base);
+  enum { N = 1 << 20 };
+  static uint64_t *ts; static uint32_t *val;
+  if (!ts) { ts = malloc(sizeof(uint64_t) * N); val = malloc(4 * N); }
+  if (!ts || !val) { fprintf(stderr, "tone: out of memory\n"); return 1; }
+  int n = 0;
+  uint64_t end = cntvct() + (uint64_t)(ms * 1e-3 * TICK);
+  while (n < N && cntvct() < end) {
+    if (have_pin && !(n & 31)) bb[0xd8 / 4] = pin;
+    uint32_t v;
+    if (width == 8) v = *(volatile uint8_t *)p;
+    else if (width == 16) v = *(volatile uint16_t *)p;
+    else v = *(volatile uint32_t *)p;
+    if (chain_b) v >>= 16;
+    ts[n] = cntvct(); val[n] = v; n++;
+  }
+  if (n < 1000) { fprintf(stderr, "tone: %d reads only\n", n); return 1; }
+  double dt = (double)(ts[n - 1] - ts[0]) / TICK;
+  double mean = 0, var = 0;
+  for (int k = 0; k < n; k++) mean += val[k];
+  mean /= n;
+  for (int k = 0; k < n; k++) { double d = val[k] - mean; var += d * d; }
+  double sd = sqrt(var / n);
+  fprintf(stderr, "tone %08x w%d%s: %d reads in %.3f s (%.2f M/s), mean %.0f sd %.0f\n",
+          addr, width, chain_b ? ":B" : "", n, dt, n / dt / 1e6, mean, sd);
+  static const double f[4] = { 15734.264, 15625.0, 31468.528, 7867.132 };
+  for (int k = 0; k < 4; k++) {
+    double re = 0, im = 0, mag = 0;
+    for (int i = 0; i < n; i++) {
+      double t = (double)(int64_t)(ts[i] - ts[0]) / TICK;
+      double d = val[i] - mean, ph = 2 * IQ_PI * f[k] * t;
+      re += d * cos(ph); im += d * sin(ph); mag += fabs(d);
+    }
+    double coh = (mag > 1e-9) ? 2.0 * sqrt(re * re + im * im) / mag : 0;
+    fprintf(stderr, "   %7.1f Hz  coherence %.4f%s\n", f[k], coh, coh > 0.10 ? "   <== line tone" : "");
+  }
+  return 0;
+}
+
 /* ---------------------------------------------------------------- live / rec */
 
 static uint32_t *fb; static int fb_stride, fbfd;
@@ -270,10 +376,12 @@ static int fb_open(void) {
 /* 636x480 picture at 1.5x in the middle of a 1920x1080 panel. */
 static void draw_frame(const iq_dec *d) {
   if (!fb) return;
-  const int SW = 954, SH = 720;                 /* 636*1.5, 480*1.5 */
+  /* The panel's fb is 1280x2160 virtual (three 720-line pages) with a 1920-px stride;
+   * the visible area is the current page (v.yoffset), 1280x720.  Same geometry as avlive. */
+  const int SW = 954, SH = 720;
   struct fb_var_screeninfo v; if (ioctl(fbfd, FBIOGET_VSCREENINFO, &v)) return;
   uint32_t *base = fb + (size_t)v.yoffset * fb_stride;
-  int x0 = (int)(v.xres - SW) / 2, y0 = (int)(v.yres - SH) / 2;
+  int x0 = (1280 - SW) / 2, y0 = (720 - SH) / 2;
   if (x0 < 0) x0 = 0;
   if (y0 < 0) y0 = 0;
   for (int y = 0; y < SH; y++) {
@@ -330,6 +438,130 @@ static int cmd_rec(const char *path, uint32_t addr, int chain_b, int width16, do
   return 0;
 }
 
+/* ---------------------------------------------------------------- net */
+
+/* Raw I/Q from the network: the goggles' own radio has no sample path, but any external
+ * receiver (an SDR on a PC, an AR8030 module behind a USB bridge, a phone) can send 8-bit
+ * I/Q here and the goggles decode and display it.  Stream format is iqtest's:
+ *   "IQ01", u32 fs, u32 flags, u32 nsamples (0 = until EOF), u32 reserved, then I,Q pairs.
+ * Then a live stream continues until the peer closes. */
+static int cmd_net(int port, double seconds, int use_fb) {
+  int ls = socket(AF_INET, SOCK_STREAM, 0);
+  if (ls < 0) { perror("socket"); return 1; }
+  int one = 1; setsockopt(ls, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+  struct sockaddr_in a; memset(&a, 0, sizeof a);
+  a.sin_family = AF_INET; a.sin_addr.s_addr = htonl(INADDR_ANY); a.sin_port = htons(port);
+  if (bind(ls, (struct sockaddr *)&a, sizeof a) || listen(ls, 1)) { perror("bind/listen"); return 1; }
+  fprintf(stderr, "net: waiting for I/Q on tcp/%d (%s)\n", port, use_fb ? "fb0" : "stats only");
+  uint64_t end = seconds > 0 ? cntvct() + (uint64_t)(seconds * TICK) : 0;
+  while (!stop && (!end || cntvct() < end)) {
+    int c = accept(ls, 0, 0);
+    if (c < 0) { if (stop) break; continue; }
+    uint32_t h[4]; int got = 0;
+    while (got < 16 && !stop) { int r = recv(c, (char *)h + got, 16 - got, 0); if (r <= 0) break; got += r; }
+    if (got < 16 || h[0] != 0x31305149u) { fprintf(stderr, "net: bad header\n"); close(c); continue; }
+    double fs = h[1] ? h[1] : 22400000.0;
+    iq_dec *d = new_dec(fs);
+    if (!d) { close(c); continue; }
+    if (use_fb && !fb) { if (!fb_open()) { perror("fb"); use_fb = 0; } }
+    fprintf(stderr, "net: stream %.2f MS/s\n", fs / 1e6);
+    uint8_t buf[65536]; int n; uint32_t seen = 0, tot = 0;
+    double t0 = now_s(), tstat = t0, tfirst = 0;
+    while (!stop && (n = recv(c, buf, sizeof buf, 0)) > 0) {
+      if (!tfirst) tfirst = now_s();
+      for (int k = 0; k + 1 < n; k += 2) { iq_feed(d, (int8_t)buf[k], (int8_t)buf[k + 1]); tot++; }
+      if (d->seq != seen) { seen = d->seq; if (use_fb) draw_frame(d); }
+      if (now_s() - tstat > 2.0) {
+        double el = now_s() - tstat;
+        fprintf(stderr, "  %u fields, line %.2f Hz, burst %.3f, %.1f MS/s decode\n",
+                (unsigned)d->seq, d->fs / d->h, d->burst_amp, tot / (now_s() - t0) / 1e6);
+        tstat = now_s();
+      }
+      if (stop) break;
+    }
+    double el = (tfirst && now_s() > tfirst) ? now_s() - tfirst : 0;
+    fprintf(stderr, "net: stream ended, %u samples in %.2f s = %.2f MS/s decode, %u fields, line %.2f Hz\n",
+            tot, el, el > 0 ? tot / el / 1e6 : 0, (unsigned)d->seq, d->fs / d->h);
+    free(d->ring); free(d); close(c);
+  }
+  close(ls);
+  return 0;
+}
+
+/* ---------------------------------------------------------------- slot */
+
+/* The receive-slot readout ISR reads a buffer pointer from BB 0x4e4 (rx_slot_rdout_isr).
+ * slave_capture() also sets 0xc0[1:0] = 2, a "capture" mode bit (FUN_8a079cf4).  Try that
+ * bit alone, watch 0x4e4 for pointer writes, and dump whatever buffer they point at, so we
+ * can see whether the slot buffer holds samples or demodulated bits. */
+static uint32_t peek32(uint32_t addr) {
+  int fd = open("/dev/mem", O_RDWR | O_SYNC);
+  if (fd < 0) return 0;
+  uint32_t page = addr & ~0xfffu, off = addr - page;
+  volatile uint32_t *m = mmap(0, 0x1000, PROT_READ, MAP_SHARED, fd, page);
+  close(fd);
+  if (m == MAP_FAILED) return 0;
+  uint32_t v = m[off / 4];
+  munmap((void *)m, 0x1000);
+  return v;
+}
+
+static void dump_region(uint32_t addr, uint32_t len, const char *path) {
+  if (addr < 0x30000000u || (addr & 3)) return;
+  int fd = open("/dev/mem", O_RDWR | O_SYNC);
+  if (fd < 0) return;
+  uint32_t page = addr & ~0xfffu, off = addr - page;
+  volatile uint8_t *m = mmap(0, len + off, PROT_READ, MAP_SHARED, fd, page);
+  close(fd);
+  if (m == MAP_FAILED) return;
+  FILE *f = fopen(path, "wb");
+  if (f) { fwrite((const void *)(m + off), 1, len, f); fclose(f); }
+  munmap((void *)m, len + off);
+}
+
+static int cmd_slot(int ms, const char *dir) {
+  uint32_t c0 = bb[0xc0 / 4];
+  fprintf(stderr, "slot: 0xc0 = %08x; setting bits 1:0 = 2\n", c0);
+  bb[0xc0 / 4] = (c0 & ~3u) | 2u;
+  uint32_t last = 0, seen = 0, ndump = 0;
+  uint64_t end = cntvct() + (uint64_t)(ms * 1e-3 * TICK);
+  char path[256];
+  while (!stop && cntvct() < end) {
+    uint32_t p = peek32(BB_BASE + 0x4e4);
+    if (p && p != last) {
+      last = p; seen++;
+      fprintf(stderr, "  0x4e4 -> %08x (write %u)\n", p, seen);
+      if (ndump < 6) {
+        snprintf(path, sizeof path, "%s/slot%u.bin", dir ? dir : "/record", ndump);
+        dump_region(p, 65536, path);
+        ndump++;
+      }
+    }
+    usleep(1000);
+  }
+  bb[0xc0 / 4] = c0;
+  fprintf(stderr, "slot: %u pointer writes, %u dumps; 0xc0 restored to %08x\n", seen, ndump, c0);
+  return 0;
+}
+
+/* ---------------------------------------------------------------- dump */
+
+/* Raw physical memory to a file (DDR buffers the baseband DMAs into). */
+static int cmd_dump(uint32_t addr, uint32_t len, const char *path) {
+  int fd = open("/dev/mem", O_RDWR | O_SYNC);
+  if (fd < 0) { perror("/dev/mem"); return 1; }
+  uint32_t page = addr & ~0xfffu, off = addr - page;
+  volatile uint8_t *m = mmap(0, len + off, PROT_READ, MAP_SHARED, fd, page);
+  close(fd);
+  if (m == MAP_FAILED) { perror("mmap"); return 1; }
+  FILE *f = fopen(path, "wb");
+  if (!f) { perror(path); return 1; }
+  fwrite((const void *)(m + off), 1, len, f);
+  fclose(f);
+  fprintf(stderr, "dump: %08x + %u -> %s\n", addr, len, path);
+  return 0;
+}
+
 /* ---------------------------------------------------------------- main */
 
 static uint32_t encode_lo(double mhz) {
@@ -341,7 +573,7 @@ static uint32_t encode_lo(double mhz) {
 
 int main(int argc, char **argv) {
   if (argc < 2) {
-    fprintf(stderr, "usage: iqrecv probe|live|rec|energy|watch [options]\n"
+    fprintf(stderr, "usage: iqrecv probe|live|rec|energy|watch|tone|gatesweep|net|dump|slot [options]\n"
                     "  --pin WORD | --freq MHz   pin the receive LO (0x0d8)\n"
                     "  --slot ms                 stretch the receive slot (10.5 is the safe max)\n"
                     "  --tap ADDR[:A|B]          tap register (default 0x4a8)\n"
@@ -375,6 +607,19 @@ int main(int argc, char **argv) {
   int rc = 0;
   if (!strcmp(cmd, "probe")) rc = cmd_probe(ms);
   else if (!strcmp(cmd, "energy")) rc = cmd_energy(ms);
+  else if (!strcmp(cmd, "gatesweep")) rc = cmd_gatesweep(ms);
+  else if (!strcmp(cmd, "slot")) rc = cmd_slot(ms, rec_path);
+  else if (!strcmp(cmd, "dump")) {
+    uint32_t a2 = argc > 2 ? strtoul(argv[2], 0, 0) : 0x82000000u;
+    uint32_t len = argc > 3 ? strtoul(argv[3], 0, 0) : 0x40000u;
+    rc = cmd_dump(a2, len, argc > 4 ? argv[4] : "/tmp/dump.bin");
+  }
+  else if (!strcmp(cmd, "net")) rc = cmd_net(rec_path ? atoi(rec_path) : 6223, seconds, use_fb);
+  else if (!strcmp(cmd, "tone")) {
+    if (!rec_path) { fprintf(stderr, "tone needs an address\n"); rc = 2; }
+    else { int width = 32; for (int k = 2; k < argc; k++) if (!strcmp(argv[k], "--width") && k + 1 < argc) width = atoi(argv[++k]);
+           rc = cmd_tone(strtoul(rec_path, 0, 0), chain_b, width, ms); }
+  }
   else if (!strcmp(cmd, "watch")) {
     if (!rec_path) { fprintf(stderr, "watch needs an address\n"); rc = 2; }
     else { int width = 32; for (int k = 2; k < argc; k++) if (!strcmp(argv[k], "--width") && k + 1 < argc) width = atoi(argv[++k]);

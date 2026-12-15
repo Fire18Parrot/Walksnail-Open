@@ -5,12 +5,16 @@ CC := ../../work/toolchains/arm-linux-musleabihf-cross/bin/arm-linux-musleabihf-
 endif
 HOSTCC ?= cc
 CFLAGS ?= -O2 -static -Wall
-all: avlive bbw memprobe bbsweep chainph iqrecv
+all: avlive bbw memprobe bbsweep chainph chainfast chainlag slotbw rfwatch iqrecv
 avlive: avlive.c ; $(CC) $(CFLAGS) -pthread -o $@ $< -lm
 bbw: bbw.c ; $(CC) $(CFLAGS) -o $@ $<
 memprobe: memprobe.c ; $(CC) $(CFLAGS) -o $@ $<
 bbsweep: bbsweep.c ; $(CC) $(CFLAGS) -o $@ $<
 chainph: chainph.c ; $(CC) $(CFLAGS) -o $@ $< -lm
+chainfast: chainfast.c ; $(CC) $(CFLAGS) -o $@ $< -lm
+chainlag: chainlag.c ; $(CC) $(CFLAGS) -o $@ $< -lm
+slotbw: slotbw.c ; $(CC) $(CFLAGS) -o $@ $< -lm
+rfwatch: rfwatch.c ; $(CC) $(CFLAGS) -o $@ $< -lm
 # raw I/Q receiver (AR8030-style tap): see ../../analysis/ar9201-analog-iq.md
 iqrecv: iqrecv.c iqlib.h ; $(CC) $(CFLAGS) -o $@ $< -lm
 # host test bench: synthesise NTSC -> FM -> 8-bit I/Q, decode, score, replay captures
