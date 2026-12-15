@@ -4,6 +4,15 @@
 #
 # Extra engine arguments: put them in /record/doom/args.txt (one line), e.g.
 #   -warp 1 -skill 3        (or -file mod.wad)
+# The program runs from the SD card (/record/plugins/bin/doom) to save internal flash;
+# a copy in the plugin's own bin/ is used if the SD one is missing.
+# Never at boot: "pluginctl start" also enables autostart, so a power-cycle while this runs would
+# start it again before the stock UI and radio are up. Start it by hand (mod menu) instead.
+UP=$(cut -d. -f1 /proc/uptime)
+if [ "$UP" -lt 90 ]; then echo "[doom] not starting during boot (uptime ${UP}s); start it from the mod menu" >&2; exit 0; fi
+BIN=${PLUGIN_SD:-/record}/plugins/bin/doom
+[ -x "$BIN" ] || BIN=$PLUGIN_DIR/bin/doom
+[ -x "$BIN" ] || { echo "[doom] doom not found: copy it to the SD card as /record/plugins/bin/doom" >&2; exit 1; }
 
 DDIR=/record/doom
 mkdir -p "$DDIR/save" 2>/dev/null
@@ -25,4 +34,4 @@ ARGS=
 cd "$DDIR" || exit 1
 echo "[doom] iwad=$WAD args=$ARGS"
 # shellcheck disable=SC2086
-exec "$PLUGIN_DIR/bin/doom" -iwad "$WAD" -savedir "$DDIR/save" -nosound -nomusic $ARGS
+exec "$BIN" -iwad "$WAD" -savedir "$DDIR/save" -nosound -nomusic $ARGS

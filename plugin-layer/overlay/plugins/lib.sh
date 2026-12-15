@@ -480,7 +480,9 @@ plugin_boot() {
         _sp=$(cat "$RUN_DIR/supervisor.pid" 2>/dev/null)
         case "$_sp" in
             ''|*[!0-9]*) ;;
-            *) if kill -0 "$_sp" 2>/dev/null; then
+            # the pid file lives on flash and survives reboots: only trust it if that pid really is
+            # the supervisor (after a reboot the number often belongs to some other process)
+            *) if kill -0 "$_sp" 2>/dev/null && grep -q supervisor.sh "/proc/$_sp/cmdline" 2>/dev/null; then
                    printf 'plugin supervisor already running (pid %s)\n' "$_sp"
                    return 0
                fi ;;
