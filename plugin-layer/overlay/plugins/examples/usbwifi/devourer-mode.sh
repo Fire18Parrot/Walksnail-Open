@@ -1,5 +1,5 @@
 #!/bin/sh
-# devourer-mode.sh -- switch the USB-C dongle to raw SDR/FPV mode.
+# devourer-mode.sh -- switch the USB dongle (internal micro-USB OTG port) to raw SDR/FPV mode.
 #
 # Sets USBWIFI_AP=0 so the usbwifi plugin does not touch the dongle with a
 # kernel Wi-Fi driver, unloads any loaded wext module, and restarts the plugin

@@ -4,7 +4,7 @@ title: Wi-Fi mod
 ---
 
 The goggles have no Wi-Fi of their own. The **usbwifi** plugin adds it through an external Realtek USB
-Wi-Fi adapter on the goggles' USB-C port: join your home network, transfer files over SSH, and watch the
+Wi-Fi adapter on the goggles' **internal micro-USB port** (on the motherboard): join your home network, transfer files over SSH, and watch the
 goggles' screen live in a browser.
 
 **Status: experimental.** It works on the developers' units; expect rough edges.
@@ -12,7 +12,8 @@ goggles' screen live in a browser.
 ## What you need
 
 - Goggles with Walksnail-Open installed ([Install](install.html)).
-- A **USB-C OTG / host adapter**. The port switches to host mode only when the cable's CC line asks for it.
+- A **micro-USB OTG adapter** (or OTG cable) for the internal micro-USB port on the motherboard. That port is
+  the **only OTG-capable port**; the outside USB-C port carries video only and cannot host a USB device.
 - A supported adapter:
 
 | Chip | USB ID | Wi-Fi (this mod) | Notes |
@@ -21,12 +22,13 @@ goggles' screen live in a browser.
 | RTL8812CU / RTL8822CU | `0bda:c812`, `0bda:c82c` | yes (`88x2cu.ko`) | also usable as a raw-I/Q SDR |
 | RTL8812BU, RTL8812EU | `0bda:b812`, `0bda:a81a` | not yet | SDR / devourer path only |
 
-The USB-C port is the only port: while the adapter is plugged in, the USB (RNDIS) link to the PC is gone.
+The internal micro-USB is also the port the PC's USB (RNDIS) link uses, so while the adapter is plugged in that
+link is gone.
 The plugin logs to `/record/usbwifi/` so you can read what happened afterwards.
 
 ## First setup (captive portal)
 
-1. Plug the adapter in through the OTG adapter.
+1. Plug the adapter into the internal micro-USB port through the OTG adapter.
 2. The goggles load the Wi-Fi driver and open an open access point, **`AnalogAvatar-Setup`**
    (`192.168.77.1`).
 3. Join it with a phone. The setup page opens by itself (or browse to `http://192.168.77.1/`).

@@ -43,7 +43,7 @@ FPV reception is one possible feature, not the only one.
 - `doom` plugin: Doom on the goggles' screen with the glass keys (bring your own
   WAD); see [`plugin-layer/overlay/plugins/examples/doom/README.md`](plugin-layer/overlay/plugins/examples/doom/README.md).
 - Wi-Fi mod (`usbwifi` plugin, experimental): a Realtek USB Wi-Fi adapter on the
-  USB-C port joins your network through a captive-portal setup, with SSH and a
+  internal micro-USB (OTG) port joins your network through a captive-portal setup, with SSH and a
   live screen mirror at `:8088`; see [`docs/wifi.md`](docs/wifi.md).
 - One-time flash procedure documented in `flash/README.md`.
 

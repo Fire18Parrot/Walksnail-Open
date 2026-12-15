@@ -7,7 +7,7 @@ AR8003/AR9201 radio exposes no CPU-visible I/Q tap (see
 
 ## What this plugin does
 
-- **v0.1:** detects an RTL8812xU dongle on the goggles' USB-C port and logs
+- **v0.1:** detects an RTL8812xU dongle on the goggles' internal micro-USB (OTG) port and logs
   what enumerates, to `/record/usbwifi/usbwifi.log` (USB **host-mode** state +
   chip names by USB ID).
 - **v0.2:** for **AU-class** Wi-Fi dongles (RTL8812AU/RTL8821AU — the chips
@@ -66,7 +66,7 @@ chip) and `USBWIFI_DRIVER` works as before.
 
 ### Switching modes
 
-The single USB-C OTG port can carry either the Wi-Fi kernel driver or the
+The single OTG port (internal micro-USB) can carry either the Wi-Fi kernel driver or the
 userspace SDR/FPV driver, not both. Two helpers flip the mode, stop the
 running stack, unload the old module and restart the plugin:
 
@@ -81,10 +81,11 @@ or raise `AnalogAvatar-Setup` on `192.168.77.1`.
 
 ## Hardware facts (this SoC)
 
-- The USB-C is a **DWC3 dual-role** port with an **xHCI host** stack and a
-  **Cadence Type-C controller** (`tcpc host mode!` at boot). Host mode is
-  **cable-driven**: plug the dongle through a **USB-C OTG / host adapter** and
-  the CC line flips the port to host (`extcon .../state` → `USB_HOST=1`).
+- The **only OTG-capable port is the micro-USB on the motherboard** (inside the
+  goggles). The outside USB-C carries video only and cannot host a device.
+- The micro-USB is a **DWC3 dual-role** port with an **xHCI host** stack. Host mode is
+  **cable-driven**: plug the dongle through a **micro-USB OTG adapter** and
+  the adapter's grounded ID pin flips the port to host (`extcon .../state` → `USB_HOST=1`).
 - It is a **single port**: in host mode the RNDIS link to the PC is gone, so
   this plugin logs to the SD card and keeps running.
 - **No kernel build environment on the device** (no module build dir, no

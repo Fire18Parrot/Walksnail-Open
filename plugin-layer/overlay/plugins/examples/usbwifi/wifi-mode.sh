@@ -1,5 +1,5 @@
 #!/bin/sh
-# wifi-mode.sh -- switch the USB-C dongle to Wi-Fi (client/AP) mode.
+# wifi-mode.sh -- switch the USB dongle (internal micro-USB OTG port) to Wi-Fi (client/AP) mode.
 #
 # Sets USBWIFI_AP=1 so the usbwifi plugin loads the wext kernel driver for the
 # attached dongle (88x2cu.ko for RTL8812CU/8822CU, 8811au/8812au for AU-class)

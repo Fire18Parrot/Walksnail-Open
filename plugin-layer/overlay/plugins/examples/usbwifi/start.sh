@@ -1,11 +1,12 @@
 #!/bin/sh
-# usbwifi -- detect an RTL8812xU USB Wi-Fi / SDR dongle on the goggles' USB-C
-# port (DWC3 dual-role; host mode is cable-driven by the Cadence Type-C
-# controller) and log what enumerates. This is the groundwork for userspace
+# usbwifi -- detect an RTL8812xU USB Wi-Fi / SDR dongle on the goggles' internal
+# micro-USB OTG port (the only OTG-capable port; the outside USB-C is video
+# only). DWC3 dual-role; host mode is cable-driven by the OTG adapter. Logs
+# what enumerates. This is the groundwork for userspace
 # WFB (OpenIPC / RubyFPV) reception via the `devourer` libusb driver -- no
 # kernel driver is needed or possible here (no kernel build env on device).
 #
-# Everything is logged to the SD card so it survives the USB-C switching to
+# Everything is logged to the SD card so it survives the micro-USB port switching to
 # host mode (which drops the RNDIS link to the PC).
 #
 # Overrides (env, $PLUGIN_DATA/usbwifi.env, or /record/usbwifi/usbwifi.env):
@@ -70,7 +71,7 @@ log "kernel $(uname -r) machine $(uname -m)"
 # The framebuffer mirror does not need the dongle, but this plugin is the only
 # thing guaranteed to run on every boot, so supervise it from here.
 "$DIR/fbmirror-up.sh" || true
-# USB role (host vs peripheral): cable-driven via the Type-C controller.
+# USB role (host vs peripheral): cable-driven by the OTG adapter on the internal micro-USB.
 for e in /sys/class/extcon/*; do
     [ -r "$e/name" ] || continue
     nm=$(cat "$e/name" 2>/dev/null)
@@ -78,8 +79,8 @@ for e in /sys/class/extcon/*; do
     log "extcon $nm USB_HOST=${hv:-?}"
 done
 log "note: USB_HOST=1 means the port is in host mode; plug the dongle through a"
-log "      USB-C OTG/host adapter. If it stays 0, the OTG cable's CC is not"
-log "      asserting host -- try a proper OTG-A adapter or an OTG-C cable."
+log "      micro-USB OTG adapter on the internal port. If it stays 0, the"
+log "      adapter is not grounding the ID pin -- try a different OTG adapter."
 
 # snapshot of currently-attached non-hub USB devices
 scan_once() {
@@ -158,7 +159,7 @@ INIT=$(scan_once | tail -n 1)
 if [ -n "$INIT" ]; then
     handle_dongle "$INIT" || true
 else
-    log "(no dongle yet; waiting. plug the RTL8812xU via a USB-C OTG adapter)"
+    log "(no dongle yet; waiting. plug the RTL8812xU into the internal micro-USB via an OTG adapter)"
 fi
 
 start=$(cut -d. -f1 /proc/uptime 2>/dev/null || echo 0)
