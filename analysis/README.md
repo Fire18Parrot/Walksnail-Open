@@ -19,6 +19,7 @@ findings from inferences and cites file paths, addresses or command output.
 | `a7_rtos-idents.tsv` | 4629 identifier-like names with approximate function addresses |
 | `userspace-inventory.md` | ELF inventory of `work/fs/userapp` binaries, libraries and modules |
 | `firmware-inventory.md` / `.json` | Partition offsets, sizes, hashes and variant differences across V1/X/Lite/Mini/SE/Sky |
+| `goggles-x.md` | Avatar Goggles X: the probable root vector (unauthenticated root `ar_dbg_service` over USB-RNDIS → dropbear, no flash) + plan; shared OTA key; the DDR 2400 vs 2133 brick mode; "never write SPL to X" |
 | `qemu.md` | QEMU status: stock kernel boots on the custom `-M artosyn` machine to late init (RTOS/ICC-blocked); user-mode emulation and virtual devices |
 | `sd-boot.md` | booting a custom initramfs/userland from the SD card via U-Boot (no flash): uImage ramdisk, `initrd_high`, uncompressed cpio, `rdinit=` |
 | `exploit-surface.md` | boot-time root parsing of removable media: `/record` inputs, call graph, boundedness, the `fpv_get_freq_table` stack-smash, MP4/FFmpeg vector, virtual-card testing |
