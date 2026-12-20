@@ -153,9 +153,21 @@ Recipe:
   It is padded to 0xD00000. Symlinks are real (the newer jefferson keeps
   them).
 - **uiapp, a7_rtos:** Lite 39.44.27, unchanged (uiapp padded to 0xF00000).
-- **env0, optee0, uboot0, dtb0:** `upgrade=0`, no segment. The goggles keep
-  what they have: **patched U-Boot (`welcome2anddy`)**, V1 env, V1 DTB (same
-  as Lite's anyway).
+- **env0, optee0, dtb0:** V1 39.44.18, written again (identical to what the
+  goggles run after the 39.44.18 install).
+- **uboot0:** the **patched V1 U-Boot (`welcome2anddy`)**,
+  `uboot0-v1-welcome2anddy.img` (`58c07b1e…c41eef`, same size as the stock
+  payload), so the console token survives the update.
+- **Upgrade flags are the stock ones** (`env0 optee0 uboot0 dtb0 userapp0
+  uiapp a7_rtos` = 1, their `*1` twins = 0). The first build (2026-12-20,
+  `21ea0fd2…`) set `env0 optee0 uboot0 dtb0` to 0 to leave them alone, and the
+  goggles answered **"No upgrade"** (`ota_bar_failed.bmp`). `libar_flash`'s
+  `do_upgrade_sanity_check` (0xcd62–0xce4c) requires exactly one partition of
+  each A/B pair to be written and fails with `check partitions valid rule
+  failed` when neither is; `ar_fpv_upgrade` shows the same "No upgrade" screen
+  for any failure (file not found, read error or `ar_flash_program` < 0).
+  Emulation did not catch it because the check runs after MTD init, which
+  qemu-user cannot reach.
 - **kernel:** `upgrade=0`, as in every 39.44.x OTA. Root stays `artosyn`.
 - **Signature:** zero. SHA-256 is correct.
 
@@ -163,8 +175,8 @@ Outputs (OpenSnail `work/v27/out/`, gitignored):
 
 | File | SHA-256 |
 |---|---|
-| `Avatar_Gnd_39.44.27.img` (SD update) | `21ea0fd225c224cc44c07b8f12d4ea2b692da0f47d9ec815b2801f565b3e0a48` |
-| `userapp0_walksnail-open_39.44.27.img` (0xD00000) | `8d81e7e7ee1988e28bde556abeaf6a7662f9015449feac2ff1d8e3e14237ae52` |
+| `Avatar_Gnd_39.44.27.img` (SD update) | `8a5b00bfbf5690380ddb27c3dc72dd6731146e8c2d960af26f9449159a0b287c` |
+| `userapp0_walksnail-open_39.44.27.img` (0xD00000) | `f0995cadbdb97cc6bf6cff315699474f90aca9a524a0b30ed16a5bb4e55d1df3` |
 | `uiapp_39.44.27.img` (0xF00000) | `2f7a4fc7cb9efb5caa9f18c1b3212c9be8f8e2c038adf1a3fce3b1cb25e1c5a7` |
 | `a7_rtos_39.44.27.img` (0x600000) | `97deff4ca86338be948ad5c6c629a755e6f1ed123f16d18d636750db852a9ca1` |
 
@@ -173,8 +185,8 @@ current plugin layer, same recipe.
 
 | File | SHA-256 |
 |---|---|
-| `Avatar_Gnd_99.44.18.img` (SD) | `ffb9fd1110947129ab8b6e8c2f5e19f2e4927fad472db2eaadadd372c294db0e` |
-| `userapp0_walksnail-open_39.44.18.img` | `4d5212a2d2b9f0d5fc68515731c528bbae7610ada7c0140e5299d55546a0ad43` |
+| `Avatar_Gnd_99.44.18.img` (SD) | `afd835d88770fb2d1db4067f74028fadaa9369e0325dfd9ef32a67c52d6af80d` |
+| `userapp0_walksnail-open_39.44.18.img` | `742015013992f3b55e2b624aab359efe03076bbb78039c2a0d04edec4299913d` |
 | `uiapp_39.44.18.img` | `6c7bc6f420a0e4ac55201d558d7737655f71130832c05ec98bc888942c0241f9` |
 | `a7_rtos_39.44.18.img` | `1711a46265828a1872a12c83005615ba597954377049b128e484b62ecb6d1789` |
 

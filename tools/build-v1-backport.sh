@@ -12,8 +12,12 @@
 #   base container : the V1 39.44.18 OTA (its rom/loader/env/partition table)
 #   userapp0       : donor userapp (Lite) + V1 fixes + Walksnail-Open plugin layer
 #   uiapp, a7_rtos : donor, unchanged
-#   env0, optee0, uboot0, dtb0 : upgrade=0, no segment (left as they are on
-#                    the goggles; keeps the patched U-Boot and the V1 env/DTB)
+#   env0, optee0, dtb0 : V1 39.44.18 (what the goggles already run)
+#   uboot0         : the patched V1 U-Boot (console token welcome2anddy), from
+#                    $UBOOT0 (default work/uboot0_v1_welcome2anddy.img)
+#   The upgrade flags must stay as in the stock OTA: libar_flash's sanity check
+#   requires exactly one partition of each A/B pair (env, optee, uboot, dtb,
+#   userapp) to be written, or ar_fpv_upgrade shows "No upgrade".
 #   kernel         : upgrade=0 as in every 39.44.x OTA (keeps root=artosyn)
 #
 # Nothing here touches a device. Needs: python3 + liblzo2, python with
@@ -28,6 +32,9 @@ PY=${PYTHON:-python3}
 JEFFERSON=${JEFFERSON:-jefferson}
 MKFS=${MKFS_JFFS2:-mkfs.jffs2}
 PLUGINS=${PLUGINS:-$ROOT/plugin-layer/overlay/plugins}
+UBOOT0=${UBOOT0:-$ROOT/work/uboot0_v1_welcome2anddy.img}
+[ -f "$UBOOT0" ] || { echo "missing patched U-Boot (set UBOOT0=, release asset uboot0-v1-welcome2anddy.img)" >&2; exit 1; }
+[ "$(wc -c < "$UBOOT0")" -le $((0x80000)) ] || { echo "$UBOOT0 is larger than uboot0" >&2; exit 1; }
 
 command -v "$JEFFERSON" >/dev/null || [ -x "$JEFFERSON" ] || { echo "missing jefferson (set JEFFERSON=)" >&2; exit 1; }
 command -v "$MKFS" >/dev/null || [ -x "$MKFS" ] || { echo "missing mkfs.jffs2 (set MKFS_JFFS2=)" >&2; exit 1; }
@@ -102,8 +109,7 @@ echo "--- OTRA container ---"
 IMG=$OUT/Avatar_Gnd_$VER.img
 "$PY" "$ROOT/tools/otra_build.py" "$V1BASE" "$IMG" \
     --part userapp0="$UA" --part uiapp="$W/donor/uiapp.img" --part a7_rtos="$W/donor/a7_rtos.img" \
-    --pad uiapp \
-    --upgrade env0=0 --upgrade optee0=0 --upgrade uboot0=0 --upgrade dtb0=0 \
+    --part uboot0="$UBOOT0" --pad uiapp \
     ${SIGN_KEY:+--sign-key "$SIGN_KEY"}
 
 echo "--- raw partition images for the U-Boot qspi update route ---"
