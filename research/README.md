@@ -23,6 +23,7 @@ images stay local. Scripts written for one session may assume their data in the 
 | `goggles-scripts/` | LO sweep, dump analysis, Wi-Fi SSH, driver hot-swap and UART logging helpers |
 | `kmod/` | minimal kernel modules used to probe the goggles' kernel ABI (`goggles-kernel-modules` notes) |
 | `iqprobe/` | baseband register sweep tables (idle and `0x600–0xfff`) |
+| `iq-2026-12-19/` | code behind `analysis/analog-iq-research.md`: on-goggles tools (`goggles/src`, `goggles/wo.c`), experiment scripts, host analysis, the analog launcher patch and the native-analog feature list |
 | `rtos_mmio_map.tsv` | MMIO pages referenced by the RTOS, with code sites |
 
 Safety notes for anyone re-running these on hardware are in `analysis/rtos-iq-hunt.md` (addresses that

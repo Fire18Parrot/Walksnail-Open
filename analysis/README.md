@@ -28,6 +28,8 @@ findings from inferences and cites file paths, addresses or command output.
 | `userspace-video.md` | video/display/UI pipeline, device nodes, DBus interfaces, instrumentation points |
 | `key-input.md` | keypad UDP protocol, BACK long-press, modmenu design |
 | `ar9201-analog-iq.md` | AR8030 -> AR9201 register mapping for a raw-I/Q analog receiver, the software (`tools/analog/iqlib.h`, `iqrecv`, `iqtest`) and the **negative hardware result** (2026-12-11): the AR9201 has no CPU-visible sample tap, so the AGC path is the goggles' analog route |
+| `analog-iq-research.md` | **summary of the 2026-12-19 analog/raw-I/Q hunt**: every reachable receive stage tested and closed (RF8003S full bit sweep, LO push, DMA, clock divider, 40 MHz, equalizer bypass, SRAM, MON_OUT, M7); the gain loop (~100 kHz, no phase) is the software ceiling; baseband-restart fix for avlive; safety list. Log: `analog-iq-research-log.md`; code: `research/iq-2026-12-19/` |
+| `ar8030-tap-vs-ar9201.md` | why AnalogAscention's AR8030 sample tap has no AR9201 counterpart |
 | `rtos-iq-hunt.md` | live RTOS image identity, repack tool, MMIO map, raw-IQ hunt log, AR8030 sample-tap hypothesis and the `iqprobe` experiment |
 | `goggles-session-runbook.md` | ordered, mostly read-only checklist for the next goggles session (LO-word check, `iqprobe watch`, analog spectrum, Wi-Fi driver load) |
 | `ar8030-kinship.md` | AR9201 vs AR8030: a shared baseband sub-block (9201 `0x240`–`0x2ff` = 8030 `0xc10`–`0xccf`), why the AR8030 status bank/taps have no 2 KiB-block counterpart, the step-gating gap in the old sweeps and `iqprobe watch`, and an AR8030-VTX interop test |
