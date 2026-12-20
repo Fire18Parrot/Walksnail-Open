@@ -21,7 +21,8 @@
 #   kernel         : upgrade=0 as in every 39.44.x OTA (keeps root=artosyn)
 #
 # Nothing here touches a device. Needs: python3 + liblzo2, python with
-# `cryptography` only if you sign, jefferson, mkfs.jffs2.
+# `cryptography` only if you sign, jefferson, mkfs.jffs2; for the boot splash
+# also rsvg-convert, Pillow, numpy and the Noto Sans Bold font.
 
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -71,8 +72,14 @@ s = s[:start] + "# (Walksnail-Open V1 backport: Lite LCD bias PMIC setup removed
 open(p, "w").write(s)
 print("removed the Lite LCD PMIC block (%d lines)" % block.count("\n"))
 PY
-# 2. V1 boot logo instead of the donor product's.
-cp "$W/v1tree/usr/bin/start_logo.yuv" "$W/tree/usr/bin/start_logo.yuv"
+# 2. Boot splash: the Walksnail-Open splash (tools/mk-boot-splash.py), or the
+#    stock V1 logo with SPLASH=stock.
+if [ "${SPLASH:-walksnail-open}" = stock ]; then
+    cp "$W/v1tree/usr/bin/start_logo.yuv" "$W/tree/usr/bin/start_logo.yuv"
+else
+    "$PY" "$ROOT/tools/mk-boot-splash.py" "$W/tree/usr/bin/start_logo.yuv" >/dev/null
+    echo "boot splash: Walksnail-Open (tools/mk-boot-splash.py)"
+fi
 
 echo "--- Walksnail-Open plugin layer ---"
 mkdir -p "$W/tree/plugins"
