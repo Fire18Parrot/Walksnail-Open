@@ -159,15 +159,23 @@ Recipe:
   `uboot0-v1-welcome2anddy.img` (`58c07b1e…c41eef`, same size as the stock
   payload), so the console token survives the update.
 - **Upgrade flags are the stock ones** (`env0 optee0 uboot0 dtb0 userapp0
-  uiapp a7_rtos` = 1, their `*1` twins = 0). The first build (2026-12-20,
-  `21ea0fd2…`) set `env0 optee0 uboot0 dtb0` to 0 to leave them alone, and the
-  goggles answered **"No upgrade"** (`ota_bar_failed.bmp`). `libar_flash`'s
-  `do_upgrade_sanity_check` (0xcd62–0xce4c) requires exactly one partition of
-  each A/B pair to be written and fails with `check partitions valid rule
-  failed` when neither is; `ar_fpv_upgrade` shows the same "No upgrade" screen
-  for any failure (file not found, read error or `ar_flash_program` < 0).
-  Emulation did not catch it because the check runs after MTD init, which
-  qemu-user cannot reach.
+  uiapp a7_rtos` = 1, their `*1` twins = 0).
+- **4 KiB trailer:** vendor OTAs end with a 4096-byte block after the last
+  segment (inside `img_size` and the SHA-256). `libar_flash` `get_hdr_ext()`
+  copies it from `file_end - 4096`: version string at 0x00 (`39.44.18`),
+  per-partition A/B flags at 0x80 (`00 00 01 01 01 01 01 01 00 01 01 01 01
+  00 00` = env, optee, uboot, dtb, userapp are pairs), `part_status` 2 at
+  0x100. `otra_build.py` now copies it from the base image
+  (`--trailer-version` sets the string).
+- **Why the first two uploads failed with "No upgrade"** (2026-12-20,
+  `21ea0fd2…` and `8a5b00bf…`): both lacked the trailer, so `get_hdr_ext`
+  read compressed data as the pair flags. UART log of the second attempt:
+  file found, zero signature accepted, DDR OK, then `do_upgrade_sanity_check`
+  failed with `check partitions valid rule failed / partition: kernel`
+  (the garbage marked `kernel` as an A/B pair; the rule wants exactly one
+  active partition per pair, every single partition active). `ar_fpv_upgrade`
+  shows the same "No upgrade" screen (`ota_bar_failed.bmp`) for any failure.
+  qemu-user never reached this check (it runs after MTD init).
 - **kernel:** `upgrade=0`, as in every 39.44.x OTA. Root stays `artosyn`.
 - **Signature:** zero. SHA-256 is correct.
 
@@ -175,8 +183,8 @@ Outputs (OpenSnail `work/v27/out/`, gitignored):
 
 | File | SHA-256 |
 |---|---|
-| `Avatar_Gnd_39.44.27.img` (SD update) | `8a5b00bfbf5690380ddb27c3dc72dd6731146e8c2d960af26f9449159a0b287c` |
-| `userapp0_walksnail-open_39.44.27.img` (0xD00000) | `f0995cadbdb97cc6bf6cff315699474f90aca9a524a0b30ed16a5bb4e55d1df3` |
+| `Avatar_Gnd_39.44.27.img` (SD update) | `cb6bd0d0bbdc0bbdbdd47002d34a21a5700f884e69346c9cfab33efbf90bdf5b` |
+| `userapp0_walksnail-open_39.44.27.img` (0xD00000) | `4df9663813a2f0f9cc5719dbf2d967e8f5a9d55b345d9613049f92e7112b178e` |
 | `uiapp_39.44.27.img` (0xF00000) | `2f7a4fc7cb9efb5caa9f18c1b3212c9be8f8e2c038adf1a3fce3b1cb25e1c5a7` |
 | `a7_rtos_39.44.27.img` (0x600000) | `97deff4ca86338be948ad5c6c629a755e6f1ed123f16d18d636750db852a9ca1` |
 
@@ -185,8 +193,8 @@ current plugin layer, same recipe.
 
 | File | SHA-256 |
 |---|---|
-| `Avatar_Gnd_99.44.18.img` (SD) | `afd835d88770fb2d1db4067f74028fadaa9369e0325dfd9ef32a67c52d6af80d` |
-| `userapp0_walksnail-open_39.44.18.img` | `742015013992f3b55e2b624aab359efe03076bbb78039c2a0d04edec4299913d` |
+| `Avatar_Gnd_99.44.18.img` (SD) | `72afd3bb1c7ca9f2034a300dbd36dab229ff15d4d0e75659ade8a7db156c452c` |
+| `userapp0_walksnail-open_39.44.18.img` | `74928d308c704b555e7290498f4f8f26336109a9150113b364ff34a764c5b3d1` |
 | `uiapp_39.44.18.img` | `6c7bc6f420a0e4ac55201d558d7737655f71130832c05ec98bc888942c0241f9` |
 | `a7_rtos_39.44.18.img` | `1711a46265828a1872a12c83005615ba597954377049b128e484b62ecb6d1789` |
 

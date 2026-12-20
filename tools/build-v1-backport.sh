@@ -109,7 +109,7 @@ echo "--- OTRA container ---"
 IMG=$OUT/Avatar_Gnd_$VER.img
 "$PY" "$ROOT/tools/otra_build.py" "$V1BASE" "$IMG" \
     --part userapp0="$UA" --part uiapp="$W/donor/uiapp.img" --part a7_rtos="$W/donor/a7_rtos.img" \
-    --part uboot0="$UBOOT0" --pad uiapp \
+    --part uboot0="$UBOOT0" --pad uiapp --trailer-version "$VER" \
     ${SIGN_KEY:+--sign-key "$SIGN_KEY"}
 
 echo "--- raw partition images for the U-Boot qspi update route ---"

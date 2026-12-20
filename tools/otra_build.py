@@ -10,6 +10,12 @@ rom, loader, env and the partition table.  The tool then:
     (the stock 39.44.x images already ship `kernel upgrade=0` with no segment);
   * splits each payload into 0x400000-byte chunks and LZO1X-compresses them
     (same layout as the vendor images: segments follow the metadata directly);
+  * copies the 4 KiB trailer that follows the last segment in vendor images
+    (header extension read by libar_flash get_hdr_ext() from file end - 4096:
+    version string at 0, per-partition A/B flags at 0x80, part_status at
+    0x100); --trailer-version sets its version string.  Without it the
+    updater reads compressed data as flags and its sanity check fails
+    ("check partitions valid rule failed", goggles show "No upgrade");
   * rewrites img_size (= file length - 0x160, as in the vendor images), the segment table, sha256(image[0x160:]) at 0x40;
   * writes the signature at 0x60: zero (default), kept from the base
     (--keep-signature, only meaningful if the payload is unchanged), or raw-RSA
@@ -18,7 +24,7 @@ rom, loader, env and the partition table.  The tool then:
 Usage:
   otra_build.py BASE.img OUT.img [--part NAME=FILE ...] [--upgrade NAME=0|1 ...]
                 [--pad NAME] [--sign-key key.pem | --keep-signature]
-                [--object-version N] [--depend-version N]
+                [--object-version N] [--depend-version N] [--trailer-version X.Y.Z]
 
 --pad NAME pads that partition's payload with 0xff to the full partition
 length (recommended for JFFS2 partitions so no stale nodes survive even if an
@@ -42,6 +48,7 @@ LZO = ctypes.CDLL(ctypes.util.find_library("lzo2") or "liblzo2.so.2")
 CHUNK = 0x400000
 HASH_OFF, SIG_OFF, SIGNED_OFF = 0x40, 0x60, 0x160
 PART_REC, SEG_REC = 52, 32
+TRAILER = 4096
 
 
 def lzo1x_1_compress(src: bytes) -> bytes:
@@ -89,6 +96,7 @@ def main():
     g.add_argument("--keep-signature", action="store_true")
     ap.add_argument("--object-version", type=lambda s: int(s, 0))
     ap.add_argument("--depend-version", type=lambda s: int(s, 0))
+    ap.add_argument("--trailer-version", help="version string for the 4 KiB trailer")
     a = ap.parse_args()
 
     base = open(a.base, "rb").read()
@@ -97,6 +105,16 @@ def main():
         raise SystemExit("unexpected OTRA header (need v4, 32-byte hash, 256-byte sig)")
     if img.partitions1 or img.segments1:
         raise SystemExit("images with a second partition/segment table are not supported")
+
+    seg_end = max(s["img_offset"] + s["compressed_size"] for s in img.segment_info0)
+    if len(base) - seg_end != TRAILER:
+        raise SystemExit(f"base has {len(base) - seg_end} bytes after its last segment, expected a {TRAILER}-byte trailer")
+    trailer = bytearray(base[seg_end:])
+    if a.trailer_version:
+        v = a.trailer_version.encode()
+        if len(v) >= 0x80:
+            raise SystemExit("--trailer-version too long")
+        trailer[0:0x80] = v + b"\0" * (0x80 - len(v))
 
     parts = img.part_info0
     names = [p["name"] for p in parts]
@@ -153,7 +171,7 @@ def main():
         struct.pack_into("<QQQQ", meta, seg_tab_off + i * SEG_REC, cursor, foff, len(c), len(raw))
         body += c
         cursor += len(c)
-    out = meta + body
+    out = meta + body + trailer
 
     struct.pack_into("<Q", out, 0x08, len(out) - SIGNED_OFF)  # img_size counts the signed part only
     struct.pack_into("<H", out, 0x22, len(segs))
@@ -175,12 +193,16 @@ def main():
     # Verify by re-parsing.
     chk = OtraImage(bytes(out))
     assert chk.segments0 == len(segs) and chk.img_size == len(out) - SIGNED_OFF
+    assert bytes(out[-TRAILER:]) == bytes(trailer)
     for seg, (foff, raw) in zip(chk.segment_info0, segs):
         assert seg["flash_offset"] == foff and chk.segment_bytes(seg) == raw
     open(a.out, "wb").write(out)
 
     print(f"wrote {a.out} ({len(out)} bytes), signature: {sigmode}")
     print(f"sha256(image[0x160:]) = {digest.hex()}")
+    tver = bytes(trailer[:0x80]).split(b"\0")[0].decode(errors="replace")
+    print(f"trailer: version={tver!r} "
+          f"flags={bytes(trailer[0x80:0x90]).hex()} part_status={trailer[0x100]}")
     for p in parts:
         n = p["name"]
         extra = ""
