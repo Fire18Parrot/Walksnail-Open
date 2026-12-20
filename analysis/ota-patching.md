@@ -32,8 +32,11 @@ Consequences:
   `metadata_end` values around 0x9062c, after 0x160, and is covered by the
   hash). Changing a partition's `upgrade` flag therefore invalidates the RSA
   signature, exactly like changing a payload.
-- Zeroing the signature does not change the hash, but the stock verifier will
-  reject the image unless `rsa_verify_image` is bypassed.
+- **Correction (2026-12-20, confirmed under emulation):** an all-zero signature
+  is *accepted* by the stock `rsa_verify_image`. It compares only
+  `mp_unsigned_bin_size(sig^e mod n)` bytes, which is 0 for `sig = 0`. A
+  repacked image with a correct SHA-256 at 0x40, a zero signature and
+  `img_size = file length - 0x160` passes. See `v1-backport-39.44.27.md` §3.
 
 ## What `tools/ota_patch.py` does
 
