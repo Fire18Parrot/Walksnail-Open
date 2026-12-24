@@ -177,3 +177,7 @@ are written, from U-Boot, with the stock recovery image available.
 
 - Discord: <https://discord.gg/EjU3ak7sn>
 - Email: [cynyxaerospace@gmail.com](mailto:cynyxaerospace@gmail.com)
+
+Walksnail-Open is free and stays free. If it saved you some time and you'd
+like to say thanks, there's a [Ko-fi](https://ko-fi.com/cynyxaerospace);
+1 € is plenty.

@@ -87,3 +87,7 @@ step.
 Questions, results from your own goggles, or want to help? Join the
 [Discord](https://discord.gg/EjU3ak7sn) or email
 [cynyxaerospace@gmail.com](mailto:cynyxaerospace@gmail.com).
+
+Walksnail-Open is free and stays free. If it saved you some time and you'd
+like to say thanks, there's a [Ko-fi](https://ko-fi.com/cynyxaerospace);
+1 € is plenty.
