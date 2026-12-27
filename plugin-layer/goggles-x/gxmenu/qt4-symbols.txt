@@ -1,0 +1,21 @@
+# Qt 4.8.7 symbols gxmenu imports from the firmware's own /lib/libQt*.so.4.
+# build.sh links against stub libraries made from this list (no vendor files in git).
+# Add a line here whenever gxmenu starts calling a new Qt function.
+# lib            mangled name
+libQtCore.so.4   _ZN7QString8fromUtf8EPKci
+libQtCore.so.4   _ZN16QCoreApplication13processEventsE6QFlagsIN10QEventLoop17ProcessEventsFlagEE
+libQtGui.so.4    _ZN12QApplicationC1ERiPPci
+libQtGui.so.4    _ZN6QColorC1Ej
+libQtGui.so.4    _ZN6QLabel12setAlignmentE6QFlagsIN2Qt13AlignmentFlagEE
+libQtGui.so.4    _ZN6QLabel13setTextFormatEN2Qt10TextFormatE
+libQtGui.so.4    _ZN6QLabel7setTextERK7QString
+libQtGui.so.4    _ZN6QLabel9setMarginEi
+libQtGui.so.4    _ZN6QLabelC1ERK7QStringP7QWidget6QFlagsIN2Qt10WindowTypeEE
+libQtGui.so.4    _ZN7QWidget10setPaletteERK8QPalette
+libQtGui.so.4    _ZN7QWidget10setVisibleEb
+libQtGui.so.4    _ZN7QWidget11setGeometryERK5QRect
+libQtGui.so.4    _ZN7QWidget16setWindowOpacityEf
+libQtGui.so.4    _ZN7QWidget21setAutoFillBackgroundEb
+libQtGui.so.4    _ZN7QWidget5raiseEv
+libQtGui.so.4    _ZN8QPaletteC1ERK6QColorS2_
+libQtGui.so.4    _ZN8QPaletteD1Ev

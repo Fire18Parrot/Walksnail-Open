@@ -612,3 +612,40 @@ is now fully in-repo.
 **Verdict:** stock-X root is solved — HID `ucmd` with the corrected frame.
 The primitive is in-repo. Confirm read-only with `goggles-hid-ucmd.py`, then key-drop +
 SSH.
+
+## Userspace port: plugin layer + on-screen menu (2026-12-27) [CONFIRMED, live]
+
+Ported and run on a rooted stock X (39.44.18); code and installer in
+[`plugin-layer/goggles-x`](../plugin-layer/goggles-x/README.md).
+
+- **Display stack:** `GlassesUI` is a **Qt 4.8.7 QWS server**
+  (`/tmp/GlassesUI -qws -nomouse -t 3 -v 0`), libraries in `/lib`
+  (`libQtGui.so.4.8.7`), socket `/tmp/qtembedded-0/QtEmbedded-0`,
+  `QT_QWS_FONTDIR=/tmp/font`. Multi-process client mode is compiled in; a
+  foreign client window (`WindowStaysOnTopHint`, translucent) stays above the
+  stock menus without flicker. Stylesheets are compiled out
+  (`QT_NO_STYLE_STYLESHEET`); rich-text HTML in a `QLabel` works.
+  `/dev/fb0` is `arfb`, 1920×1080 visible, 32 bpp, virtual 1920×3240.
+- **Toolchain pitfalls:** programs linked with `BIND_NOW` segfault inside the
+  firmware's glibc 2.21 `ld.so` during relocation (`-z lazy` works). The Qt
+  client teardown fails at exit (`QWSLock::down(): Invalid argument`, then
+  `free(): invalid pointer`, process left spinning); `_exit()` avoids it.
+- **Keys:** same datagrams and codes as V1 (UDP `127.0.0.1:6222`,
+  `40 <key> <flag>`; UP 0, DOWN 1, MIDDLE 4, RECORD 6, BACK 7; flag 1 = long).
+  `fpv_grd_service` imports `connect`, `send`, `sendto`, `socket`. On the
+  loopback sniff each datagram appears twice (outgoing + incoming copy); under
+  boot load the two can arrive >60 ms apart, so drop the `PACKET_OUTGOING` copy.
+- **Long BACK** switches the video input on the X; **long UP** opens a hidden
+  GlassesUI page "ADC Value / save" (`slotSaveAdcClicked`) whose save button
+  writes the live IR proximity reading to `/factory/fact_calib.json`
+  (`{"iradc_threshold": N}`, factory value on our unit 522). Previous versions
+  of that file survive as JFFS2 nodes in `/dev/mtd5ro` (`factory`, 2 MiB) and
+  can be read back and restored.
+- **keyshim bug:** the ARM `getpeername` syscall number in the original shim was
+  368 (`fanotify_mark`); correct is 287. `shimtest` on the X: 2 failures with
+  368, 20/20 with 287.
+- **Boot hook point:** `run.sh` (460 lines) starts `fpv_grd_service $BOARD_VER &`
+  at line 402; the RTSP server is `miniRtspServer_fpv --enc avc_encoder-0
+  --rpc_sink icc_proxy_rpc_sink-1` (TCP 554). `/local` (`mtdblock17`, jffs2,
+  13 MB) has ~1.9 MB free. Busybox 1.25 `tar` has no `z`; use `gzip -dc | tar xf -`.
+  `reboot` is `/sbin/reboot`, not on dropbear's `PATH`.

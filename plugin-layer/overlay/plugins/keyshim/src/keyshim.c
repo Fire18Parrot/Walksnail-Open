@@ -35,7 +35,7 @@ typedef long ssize_t_;
 #define SYS_access      33
 #define SYS_socket      281
 #define SYS_sendto      290
-#define SYS_getpeername 368
+#define SYS_getpeername 287   /* ARM EABI: 368 is fanotify_mark */
 #elif defined(__x86_64__)
 /* x86-64 path exists only so the shim logic can be tested on a PC. */
 #define SYS_read        0
@@ -55,9 +55,19 @@ typedef long ssize_t_;
 #define O_RDONLY       0
 #define O_CLOEXEC      0x80000
 
+/* Overridable only for the on-device self-test (ports free of GlassesUI). */
+#ifndef UI_PORT
 #define UI_PORT        6222
+#endif
+#ifndef MIRROR_PORT
 #define MIRROR_PORT    6223
+#endif
+#ifndef GRAB_FILE
 #define GRAB_FILE      "/tmp/keygrab"
+#endif
+#ifndef RESERVE_FILE
+#define RESERVE_FILE   "/tmp/keyreserve"  /* "<pid> <key> <flag>": gesture owned by a live tool */
+#endif
 
 extern int *__errno_location(void);
 
@@ -126,29 +136,38 @@ static int addr_is_ui(const struct sin4 *a, unsigned int alen)
            a->port == bswap16(UI_PORT) && a->addr == LOOPBACK_BE;
 }
 
-/* Live grab? Read the owner PID, require /proc/<pid>. */
-static int grab_active(void)
+/* Read up to 3 unsigned numbers from a small file. Returns how many were read. */
+static int read_nums(const char *file, long *v, int max)
 {
-    long fd = sc(SYS_open, (long)GRAB_FILE, O_RDONLY | O_CLOEXEC, 0, 0, 0, 0);
+    long fd = sc(SYS_open, (long)file, O_RDONLY | O_CLOEXEC, 0, 0, 0, 0);
     if (fd < 0)
         return 0;
-    char b[16];
+    char b[32];
     long n = sc(SYS_read, fd, (long)b, sizeof(b) - 1, 0, 0, 0);
     sc(SYS_close, fd, 0, 0, 0, 0, 0);
-    if (n <= 0)
-        return 0;
-
-    long pid = 0;
-    for (long i = 0; i < n; i++) {
-        if (b[i] < '0' || b[i] > '9')
+    int got = 0;
+    long i = 0;
+    while (i < n && got < max) {
+        while (i < n && (b[i] < '0' || b[i] > '9'))
+            i++;
+        if (i >= n)
             break;
-        pid = pid * 10 + (b[i] - '0');
-        if (pid > 4194304)
-            return 0;
+        long x = 0;
+        while (i < n && b[i] >= '0' && b[i] <= '9') {
+            x = x * 10 + (b[i] - '0');
+            if (x > 4194304)
+                return got;
+            i++;
+        }
+        v[got++] = x;
     }
+    return got;
+}
+
+static int pid_alive(long pid)
+{
     if (pid <= 1)
         return 0;
-
     char path[32] = "/proc/";
     int o = 6;
     char tmp[12];
@@ -161,6 +180,23 @@ static int grab_active(void)
         path[o++] = tmp[--t];
     path[o] = 0;
     return sc(SYS_access, (long)path, 0, 0, 0, 0, 0) == 0;
+}
+
+/* Live grab? /tmp/keygrab holds the owner PID; require /proc/<pid>. */
+static int grab_active(void)
+{
+    long v[1];
+    return read_nums(GRAB_FILE, v, 1) == 1 && pid_alive(v[0]);
+}
+
+/* Reserved gesture? /tmp/keyreserve = "<pid> <key> <flag>": while that PID lives,
+ * this exact gesture never reaches the stock UI (e.g. the menu's open gesture;
+ * on the Goggles X a long UP otherwise opens a hidden factory-calibration page). */
+static int reserved(const void *buf)
+{
+    long v[3];
+    const unsigned char *p = buf;
+    return read_nums(RESERVE_FILE, v, 3) == 3 && v[1] == p[1] && v[2] == p[2] && pid_alive(v[0]);
 }
 
 static int mirror_fd = -1;
@@ -192,7 +228,7 @@ ssize_t_ sendto(int fd, const void *buf, size_t_ len, int flags,
                 const void *addr, unsigned int alen)
 {
     if (is_key_pkt(buf, len) && addr_is_ui(addr, alen)) {
-        int g = grab_active();
+        int g = grab_active() || reserved(buf);
         mirror(buf, g);
         if (g)
             return (ssize_t_)len;
@@ -208,7 +244,7 @@ ssize_t_ send(int fd, const void *buf, size_t_ len, int flags)
         unsigned int pl = sizeof(peer);
         if (sc(SYS_getpeername, fd, (long)&peer, (long)&pl, 0, 0, 0) == 0 &&
             addr_is_ui(&peer, pl)) {
-            int g = grab_active();
+            int g = grab_active() || reserved(buf);
             mirror(buf, g);
             if (g)
                 return (ssize_t_)len;

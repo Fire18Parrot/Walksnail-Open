@@ -1,0 +1,9 @@
+#!/bin/sh
+# Walksnail-Open Goggles X :: /local/gxos/pluginctl — the plugin runtime with the X paths:
+# plugins and their state on flash (/local/gxos/plugins); pids, locks and logs in RAM (no flash wear).
+export PLUGINS_DIR=/local/gxos/plugins
+export RUN_DIR=/tmp/gxos-rt/run
+export LOG_DIR=/tmp/gxos-rt/log
+export CACHE_DIR=/tmp/gxos-rt/cache
+export DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS:-unix:path=/tmp/dbus-artosyn}
+exec /local/gxos/runtime/pluginctl "$@"
