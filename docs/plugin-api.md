@@ -395,5 +395,10 @@ doom) take a **key grab**: write your PID to `/tmp/keygrab`. While that process
 is alive, the `keyshim` preload inside `fpv_grd_service` swallows key packets so
 `GlassesUI` never sees them; delete the file to release. Keys are read from the
 mirror port `127.0.0.1:6223` (UDP, `40 <key> <flag> <grabbed>`). The shim is
-enabled by patching `run.sh` and needs one reboot; see
+enabled by patching `run.sh` and needs one reboot.
+
+A tool can also **reserve one gesture**: write `<pid> <key> <flag>` to
+`/tmp/keyreserve`. While that PID is alive, that exact key and flag never reach
+`GlassesUI` (they are mirrored with `grabbed=1`), and every other key passes.
+The Goggles X menu uses this for its open gesture. See
 [`plugin-layer/overlay/plugins/keyshim/README.md`](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/plugin-layer/overlay/plugins/keyshim/README.md).

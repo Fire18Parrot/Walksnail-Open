@@ -23,6 +23,8 @@ stable base image that is flashed once and extended with sideloaded plugins.
 - The AV8003/AR8003 RF subsystem is mapped: 2.4/5.8 GHz, 1.25–40 MHz,
   BPSK–256-QAM, LDPC/HARQ, 2-chain MIMO, proprietary OFDM.
 - A plugin layer lives on the `userapp` partition and is started from `run.sh`.
+- The plugin layer and an on-screen menu also run on the **Goggles X**, with no
+  flashing; see [Goggles X](goggles-x.html).
 - A minimal `-M artosyn` QEMU machine boots the stock kernel to late init.
 
 ## Quick start

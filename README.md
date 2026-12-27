@@ -40,6 +40,16 @@ FPV reception is one possible feature, not the only one.
 - `keyshim` preload: while the mod menu or a game is open, key presses no longer
   reach the stock `GlassesUI` (active after one reboot); see
   [`plugin-layer/overlay/plugins/keyshim/README.md`](plugin-layer/overlay/plugins/keyshim/README.md).
+- **Avatar HD Goggles X** (contributed by @pablormago): the plugin runtime and
+  an on-screen menu run on a rooted stock X (39.44.18). The menu (`gxmenu`) is a
+  normal Qt QWS client window of the stock UI, and an installer kit changes
+  one line of `run.sh` (with backup and verify-or-restore). Nothing is flashed.
+  See [`docs/goggles-x.md`](docs/goggles-x.md) and
+  [`plugin-layer/goggles-x`](plugin-layer/goggles-x/README.md).
+- `keyshim` fix: the ARM `getpeername` syscall number was wrong (368 instead
+  of 287), so keys sent with a connected `send()` were not grabbed. It's fixed
+  in the source. The prebuilt V1 SD kit (`flash/modmenu-sd/plugins.tar.gz`)
+  still has the old build until it's rebuilt.
 - `doom` plugin: Doom on the goggles' screen with the glass keys (bring your own
   WAD); see [`plugin-layer/overlay/plugins/examples/doom/README.md`](plugin-layer/overlay/plugins/examples/doom/README.md).
 - Wi-Fi mod (`usbwifi` plugin, experimental): a Realtek USB Wi-Fi adapter on the

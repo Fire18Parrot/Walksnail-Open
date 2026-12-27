@@ -11,7 +11,9 @@ in `/local/gxos` (~140 KB).
 
 ## Install
 
-Build the kit (`plugin-layer/goggles-x/build.sh`) or download `gxos-x.tar.gz`,
+Build the kit on a PC with [zig](https://ziglang.org) 0.13 or newer
+(`ZIG=/path/to/zig plugin-layer/goggles-x/build.sh`, output
+`plugin-layer/goggles-x/dist/gxos-x.tar.gz`; no vendor files needed). Then
 join the goggles' Wi-Fi and run:
 
 ```sh
