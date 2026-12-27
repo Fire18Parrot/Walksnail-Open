@@ -17,6 +17,7 @@ header_pages:
   - hardware.md
   - plugin-api.md
   - modmenu.md
+  - goggles-x.md
   - wifi.md
   - doom.md
   - webui.md

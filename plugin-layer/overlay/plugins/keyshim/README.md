@@ -49,16 +49,29 @@ clang --target=arm-linux-gnueabihf -march=armv7-a -mfloat-abi=hard -nostdlib -sh
 # (arm-linux-musleabihf-gcc with the same flags works too)
 
 # host logic test: x86-64 build of the same source, preloaded into a glibc process
+# (the test build uses its own control files, so it can run next to a live shim)
 clang -nostdlib -shared -fPIC -O2 -ffreestanding -fno-stack-protector -fuse-ld=lld \
+  '-DGRAB_FILE="/tmp/keygrab.test"' '-DRESERVE_FILE="/tmp/keyreserve.test"' \
   -o /tmp/libkeyshim-x86.so src/keyshim.c
 gcc -o /tmp/shimtest src/shimtest.c && LD_PRELOAD=/tmp/libkeyshim-x86.so /tmp/shimtest
 ```
 
+## Reserved gestures
+
+A tool can also reserve one gesture permanently: `/tmp/keyreserve` holds
+`<pid> <key> <flag>`. While that PID lives, that exact key/flag pair is
+mirrored with `grabbed=1` and never reaches `GlassesUI`; every other key passes.
+The Goggles X menu (`plugin-layer/goggles-x`) reserves its open gesture this way,
+because on the X a long UP otherwise opens a hidden factory IR-sensor calibration
+page whose "save" button rewrites `/factory/fact_calib.json`.
+
 ## Status
 
-Logic verified on a PC (16 checks: mirror, swallow via `sendto` and connected
-`send`, lapse on dead owner, pass-through of other traffic, errno). The ARM
-object builds clean and exports only `sendto`/`send`. **Not yet run on the
-goggles.** Open point: that `fpv_grd_service` delivers keys only through the
-`sendto`/`send` imports (its dynamic symbols say so) and that the record
-action does not rely on the same path.
+Run on real hardware (Avatar HD **Goggles X**, firmware 39.44.18): all 20
+checks of `shimtest` pass on the device, and it has been preloaded into
+`fpv_grd_service` across reboots with the stock keys working normally.
+
+That run found a bug in the original version: the ARM `getpeername` syscall
+number was 368 (that is `fanotify_mark`); it is **287**. With 368 the connected
+`send()` path never matched, so keys sent that way were neither mirrored nor
+swallowed (2 of the checks fail on the device with the old number).
