@@ -48,8 +48,8 @@ FPV reception is one possible feature, not the only one.
   [`plugin-layer/goggles-x`](plugin-layer/goggles-x/README.md).
 - `keyshim` fix: the ARM `getpeername` syscall number was wrong (368 instead
   of 287), so keys sent with a connected `send()` were not grabbed. It's fixed
-  in the source. The prebuilt V1 SD kit (`flash/modmenu-sd/plugins.tar.gz`)
-  still has the old build until it's rebuilt.
+  in the source and in the V1 SD kit (`flash/modmenu-sd/plugins.tar.gz`). The
+  flashable userapp images in the releases still have the old build.
 - `doom` plugin: Doom on the goggles' screen with the glass keys (bring your own
   WAD); see [`plugin-layer/overlay/plugins/examples/doom/README.md`](plugin-layer/overlay/plugins/examples/doom/README.md).
 - Wi-Fi mod (`usbwifi` plugin, experimental): a Realtek USB Wi-Fi adapter on the
