@@ -243,7 +243,7 @@ def stage_notes():
     lines = [
         f"Walksnail-Open {VERSION} for Goggles V1 / Fat Shark Dominator HD",
         "",
-        "Needs a rooted V1 already on Walksnail-Open 39.44.18 (alpha kernel, patched U-Boot).",
+        "For a V1 on 39.44.18. Tested on rooted units only.",
         "",
         "SD update (recommended): with only this Avatar_Gnd_*.img on the card, run the normal",
         "update on the goggles. It writes the inactive A/B slot, so a clean power source matters;",

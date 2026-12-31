@@ -94,30 +94,20 @@ unit rather than the goggles) has turned up:
 
 ## Install (quick start)
 
-The step-by-step guide is [`docs/install.md`](docs/install.md). Prebuilt images
-are in the [release](https://github.com/Fire18Parrot/Walksnail-Open/releases/tag/images-39.44.18);
-the reproducible build is in [`docs/prebuilt.md`](docs/prebuilt.md).
+The V1 installs over its internal micro-USB port, with no soldering and no alpha
+firmware. From a Linux PC:
 
-**On a stock unit you must root it first.** The chain is: signed alpha 20.22.4
-(renamed to a higher filename version) → official 39.44.18 OTA → patched U-Boot
-→ Walksnail-Open `userapp` + kernel. The alpha flash is the only way to get the known
-root (`artosyn`) and U-Boot (`welcome2anddy`) credentials. Root lives in the
-kernel's built-in initramfs and the U-Boot password in `uboot0`, so neither is
-reset by a `userapp` reflash; the guide's
-["Where the passwords live"](docs/install.md#where-the-passwords-live-why-they-survive-each-step)
-table shows what each step writes. See the guide for the full sequence and offsets.
+```sh
+python3 tools/goggles-usb-root.py check     # read-only test
+python3 tools/goggles-flash.py plugins      # mod menu, web menu and plugins
+```
 
-Once rooted (or after the full image is installed), the plugin-only path is:
+Then switch the goggles off and on once, and hold **BACK** to open the menu. The
+[install guide](docs/install.md) also covers the optional 39.44.27 firmware. It has
+been run on an already rooted V1; reports from never-rooted ones are welcome.
 
-1. Copy `flash/modmenu-sd/plugins.tar.gz` and `install-modmenu.sh` to the SD
-   card root.
-2. On the goggles (SSH or UART): `sh /record/install-modmenu.sh`
-3. Verify: `/local/plugins/pluginctl list`
-4. Web menu: `http://192.168.3.100:8080/`
-5. On-screen menu: hold **BACK** until the long-press opens it.
-
-The plugin install does **not** write flash. The full `userapp` image and SD
-boot are optional; see the guide.
+The older [UART install](docs/install-uart.md) (alpha 20.22.4 → 39.44.18 → patched
+U-Boot and kernel) remains as the fallback and for recovery.
 
 ![On-screen mod menu](docs/images/modmenu.png)
 

@@ -67,7 +67,7 @@ it to work.
 This uses the same UART and USB/SD, but stops at the U-Boot prompt instead of
 launching the verified USB updater. It requires the **patched** `uboot0`
 (`welcome2anddy`): a stock 39.44.18 U-Boot asks for an unknown MD5 token. Follow
-[`../docs/install.md`](../docs/install.md) stages 1–3 first (alpha → 39.44.18 →
+[`../docs/install-uart.md`](../docs/install-uart.md) stages 1–3 first (alpha → 39.44.18 →
 write patched `uboot0` from Linux).
 
 1. Put the Walksnail-Open images on the USB stick or SD card (FAT partition, root):

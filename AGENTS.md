@@ -38,9 +38,9 @@ known to work.
 1. **Read before you flash.** The install chain is in `docs/install.md`; the
    detailed offset/rollback notes are in `flash/README.md` and
    `flash/recovery.md`.
-2. **The alpha flash is mandatory.** A stock 39.44.18 unit has an unknown root
-   password, an unknown U-Boot MD5 token, and an OTA verifier that rejects
-   unsigned images. The signed alpha 20.22.4 is the write channel.
+2. **The normal install is over USB, without the alpha.** `tools/goggles-usb-root.py`
+   gives root and `tools/goggles-flash.py` installs (`docs/install.md`). The
+   alpha 20.22.4 chain is only for the UART route (`docs/install-uart.md`).
 3. **Do not write the live userapp from Linux.** On V1 `part_info=27479`
    (`0x6B57`), bit 11 is set, so `userapp0` is selected and mounted at `/local`.
    Write `userapp0`/`userapp1` from the U-Boot console. `uboot0` is not mounted
@@ -79,7 +79,8 @@ Key files:
 
 | Path | Why it matters |
 |---|---|
-| `docs/install.md` | the canonical install chain and offsets |
+| `docs/install.md` | the normal install over USB |
+| `docs/install-uart.md` | the UART chain through the alpha firmware, offsets, recovery |
 | `docs/prebuilt.md` | release assets + from-OTA build |
 | `flash/README.md` | detailed U-Boot/raw-write procedure |
 | `flash/recovery.md` | official `u`-key recovery, USB boot, brick recovery |
@@ -351,7 +352,7 @@ practical gate.
 6. Verify `/local/plugins/pluginctl list`; web UI at `http://192.168.3.100:8080/`;
    on-screen menu: hold **BACK**.
 
-Full command lists and hashes: `docs/install.md`, `flash/README.md`,
+Full command lists and hashes: `docs/install-uart.md`, `flash/README.md`,
 `docs/prebuilt.md`.
 
 ### 6.2 Alternative: plugin-only install

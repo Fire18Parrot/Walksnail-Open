@@ -12,7 +12,7 @@ in `/local/gxos` (~140 KB).
 To root a stock X over USB, use
 [`tools/goggles-usb-root.py`](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/tools/goggles-usb-root.py)
 (`check`, `enroll`, then `persist`); the steps are the same as for the
-[V1](install.html#experimental-root-over-usb-without-soldering).
+[V1](install.html#root-shell).
 
 ## Install
 

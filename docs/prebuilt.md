@@ -3,7 +3,9 @@ layout: page
 title: Prebuilt images
 ---
 
-The release contains the images that the install guide writes. They are
+The release contains the 39.44.18 images that the
+[UART install](install-uart.html) writes. The normal [install](install.html) doesn't
+need them. They are
 published as **GitHub Release assets** (not in the git tree) because they are
 large and contain vendor-derived code.
 
@@ -22,10 +24,10 @@ large and contain vendor-derived code.
 Full hashes are in `SHA256SUMS.txt` inside the release (or `dist/SHA256SUMS.txt`
 in a local build).
 
-> These images do **not** replace the alpha 20.22.4 and official 39.44.18 OTAs.
-> A stock unit still needs the signed alpha flash first to get root /
+> On the UART route these images do **not** replace the alpha 20.22.4 and official
+> 39.44.18 OTAs. A stock unit needs the signed alpha flash first to get root /
 > `artosyn` and U-Boot / `welcome2anddy`. Follow
-> [Install](install.html) in order.
+> [UART install](install-uart.html) in order.
 
 ## Build the userapp image yourself
 

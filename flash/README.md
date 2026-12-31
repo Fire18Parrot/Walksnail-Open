@@ -24,7 +24,7 @@ start here.** The full chain is:
 
 `userapp0` is the live slot (`part_info` bit 11, mounted at `/local`); write it
 from U-Boot, never from the running Linux system. The full step-by-step guide
-is [`../docs/install.md`](../docs/install.md).
+is [`../docs/install-uart.md`](../docs/install-uart.md).
 
 See [`recovery.md`](recovery.md) for the official UART+USB `u`-key recovery
 procedure and the USB-only temporary boot.

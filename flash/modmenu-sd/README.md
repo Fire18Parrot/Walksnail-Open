@@ -3,11 +3,9 @@
 The goggles' stock 39.44.18 `userapp` does not contain the Walksnail-Open plugin
 layer, so this kit installs it together with the mod menu.
 
-> **Prerequisite:** you need a root shell. A stock 39.44.18 unit has an unknown
-> root password and no known U-Boot token, so first flash the signed alpha
-> 20.22.4 and then the official 39.44.18 OTA. See
-> [`../../docs/install.md`](../../docs/install.md). This kit is the **no-flash**
-> path: it only adds files under `/local/plugins`.
+> **Easier:** `python3 tools/goggles-flash.py plugins` does all of this over USB; see
+> [`../../docs/install.md`](../../docs/install.md). By hand you need a root shell,
+> which `tools/goggles-usb-root.py` gives you. This kit writes only to `/local`.
 
 ## Prepare the card
 
