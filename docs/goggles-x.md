@@ -9,6 +9,11 @@ The plugin layer and an on-screen menu also run on the **Avatar HD Goggles X**
 Nothing is flashed: one line of `/local/shell/run.sh` changes and the rest lives
 in `/local/gxos` (~140 KB).
 
+To root a stock X over USB, use
+[`tools/goggles-usb-root.py`](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/tools/goggles-usb-root.py)
+(`check`, `enroll`, then `persist`); the steps are the same as for the
+[V1](install.html#experimental-root-over-usb-without-soldering).
+
 ## Install
 
 Build the kit on a PC with [zig](https://ziglang.org) 0.13 or newer

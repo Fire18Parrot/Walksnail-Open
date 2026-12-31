@@ -9,6 +9,34 @@ are rooted**. Getting root is the part that needs the firmware chain below.
 
 ![Walksnail-Open flash chain](images/flash-chain.svg)
 
+## Experimental: root over USB, without soldering
+
+> **Confirmed on a V1** (39.44.27, `ucmd id` -> `uid=0(root)`, read-only), and on
+> the Goggles X. It is new, so keep the UART route below ready in case a step
+> fails: a broken `run.sh` can only be repaired over UART.
+
+The stock firmware runs commands sent over USB HID as root. You still open the
+goggles to reach the internal micro-USB port, but you solder and flash nothing.
+On a Linux PC with Python 3, libusb and OpenSSH, from a clone of this repository:
+
+```sh
+python3 tools/goggles-usb-root.py check      # read-only: root? which goggles?
+python3 tools/goggles-usb-root.py enroll     # trust an SSH key until power-off
+python3 tools/goggles-usb-root.py ssh        # root shell
+python3 tools/goggles-usb-root.py persist    # trust the key after every boot too
+python3 tools/goggles-usb-root.py remove     # undo persist
+```
+
+- Switch the goggles on and wait about 20 seconds before running `check`. If it
+  reports missing USB permission, it prints the one-time fix.
+- For SSH, give the PC's new USB network interface the address `192.168.3.1/24`.
+- `persist` adds one line to `/local/shell/run.sh`, after checking the edit and
+  saving the original as `/local/.sshkey/run.sh.orig`. It writes no flash
+  partition, but a broken `run.sh` can only be repaired over UART.
+- The root password stays unknown; you log in with the key.
+- With a root shell you can use the
+  [SD-kit install](#alternative-sd-kit-install-without-the-userappkernelu-boot-flash).
+
 ## Why the alpha firmware comes first
 
 A stock 39.44.18 unit has no usable write channel:
@@ -253,7 +281,7 @@ Do **not** kill or restart `GlassesUI`: stale display threads can keep UDP port
 
 ## Alternative: SD-kit install without the userapp/kernel/U-Boot flash
 
-After step 3 you already have a rooted 39.44.18 system. If you only want the
+After step 3 (or the experimental USB route) you have a rooted 39.44.18 system. If you only want the
 menus, skip steps 4–5 and install the plugin layer into the live `/local`:
 
 ```sh

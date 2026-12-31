@@ -1,0 +1,2 @@
+# Lets the logged-in user talk to Walksnail goggles over USB (tools/goggles-usb-root.py).
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1d6b", ATTR{idProduct}=="0104", ATTR{manufacturer}=="Artosyn", ATTR{product}=="Sirius", TAG+="uaccess"
