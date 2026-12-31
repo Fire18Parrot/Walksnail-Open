@@ -105,6 +105,7 @@ if "pluginctl boot" not in s:
     print("inserted the pluginctl boot hook")
 open(p, "w").write(s)
 PY
+sh "$ROOT/tools/add-keyshim.sh" "$W/tree"
 sh -n "$W/tree/shell/run.sh"
 
 echo "--- userapp JFFS2 ---"

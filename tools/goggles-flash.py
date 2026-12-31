@@ -199,6 +199,13 @@ def pipe_file(args, local, remote):
         raise Stop(f"could not copy {os.path.basename(local)} to the goggles")
 
 
+def keyshim_live(args):
+    """Is the shim loaded in the running fpv_grd_service? run.sh alone only affects the next boot."""
+    out = run_ssh(args, "grep -q libkeyshim /proc/$(pidof fpv_grd_service)/maps && echo live || echo no",
+                  capture=True)
+    return out.strip() == "live"
+
+
 def plugins(args):
     for p in (PLUGINS_TGZ, INSTALLER):
         if not os.path.exists(p):
@@ -224,8 +231,12 @@ def plugins(args):
     finally:
         run_ssh(args, f"rm -rf {REMOTE_DIR}")
     print("Done. Hold BACK ~1-2 s on the goggles for the on-screen menu, or open "
-          f"http://{args.host}:8080/ over USB.\n"
-          "The keyshim (stops the stock UI seeing menu keys) needs one power-cycle to take effect.")
+          f"http://{args.host}:8080/ over USB.")
+    if keyshim_live(args):
+        print("The keyshim is active: the stock UI does not see keys while the menu is open.")
+    else:
+        print("The keyshim is NOT active yet: until you switch the goggles off and on, the stock UI\n"
+              "still reacts to keys while the menu is open.")
 
 
 def stage_notes():

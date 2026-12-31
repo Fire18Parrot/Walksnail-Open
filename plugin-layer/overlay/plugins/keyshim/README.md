@@ -32,8 +32,8 @@ preloaded into the glibc armhf service. It references only `__errno_location`.
 
 `patch-runsh.sh` changes the single line `fpv_grd_service $BOARD_VER &` in
 `/local/shell/run.sh` to start with `LD_PRELOAD=/local/plugins/keyshim/lib/libkeyshim.so`.
-It is idempotent and applied by `flash/modmenu-sd/install-modmenu.sh` and by
-`tools/build-userapp-image.sh`. It takes effect on the next boot. If the library
+It is idempotent and applied by `flash/modmenu-sd/install-modmenu.sh` and, through
+`tools/add-keyshim.sh`, by both image builders. It takes effect on the next boot. If the library
 is missing, ld.so warns and the service starts normally. To undo: restore
 `/local/shell/run.sh.keyshim.bak` (or remove the `LD_PRELOAD=...` prefix).
 
@@ -75,3 +75,8 @@ That run found a bug in the original version: the ARM `getpeername` syscall
 number was 368 (that is `fanotify_mark`); it is **287**. With 368 the connected
 `send()` path never matched, so keys sent that way were neither mirrored nor
 swallowed (2 of the checks fail on the device with the old number).
+
+On a **V1** (39.44.27) the shim loads at boot and the stock UI no longer reacts
+while the mod menu is open (2026-12-31). The `images-39.44.27-v1` release lacks the
+shim; `tools/goggles-flash.py plugins` plus one power cycle adds it. To check that it
+is loaded: `grep libkeyshim /proc/$(pidof fpv_grd_service)/maps`.

@@ -81,7 +81,7 @@ else:
 PY
 
 echo "--- enabling the keyshim preload for fpv_grd_service ---"
-sh "$ROOT/plugin-layer/overlay/plugins/keyshim/patch-runsh.sh" "$BUILD/tree/shell/run.sh"
+sh "$ROOT/tools/add-keyshim.sh" "$BUILD/tree"
 
 echo "--- building the padded JFFS2 ---"
 MKFS_JFFS2="$MKFS" "$ROOT/tools/mk-userapp-jffs2.sh" "$BUILD/tree" "$OUT"

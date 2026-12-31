@@ -58,7 +58,12 @@ python3 tools/goggles-flash.py stage /path/to/sdcard      # lay the image on a c
 python3 tools/goggles-flash.py push-ota                    # or copy it to the goggles' SD
 ```
 
-See [Firmware 39.44.27](prebuilt.html) for what that image contains.
+See the [39.44.27 release notes](https://github.com/Fire18Parrot/Walksnail-Open/releases/tag/images-39.44.27-v1)
+for what that image contains.
+
+**Stock menu reacts while the mod menu is open?** The `images-39.44.27-v1` image
+was built without the key shim. Run `python3 tools/goggles-flash.py plugins`,
+then switch the goggles off and on once.
 
 ## Why the alpha firmware comes first
 
