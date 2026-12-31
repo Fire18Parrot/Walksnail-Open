@@ -10,6 +10,24 @@ title: Install over UART
 
 ![Walksnail-Open flash chain](images/flash-chain.svg)
 
+## Which slot is live?
+
+The goggles keep two copies of the system, slot 0 (`userapp0`) and slot 1
+(`userapp1`). **Every SD update writes the spare slot and then switches to it**, so
+the live slot changes over time. Check before any flash write:
+
+```sh
+mount | grep ' /local '
+```
+
+| Output starts with | Live system | Seen with `part_info` |
+|---|---|---|
+| `/dev/mtdblock16` | slot 0: `userapp0` | `27479` |
+| `/dev/mtdblock17` | slot 1: `userapp1` | `30123` |
+
+**Never write the live userapp from Linux**: it is the running system. From the
+U-Boot console you can write either one.
+
 ## Why this route starts with the alpha firmware
 
 Over UART alone, a stock 39.44.18 unit gives you no way in:
@@ -150,9 +168,10 @@ Verify: the UI reports **39.44.18**, and `root` / `artosyn` still logs in.
 
 ## 4. Write the patched U-Boot from Linux
 
-`userapp0` is the **live** slot: the initramfs selects it via `part_info` and
-mounts it at `/local`. Do **not** erase it from Linux. `uboot0` is not mounted,
-so it is safe to write from the root shell.
+After steps 2 and 3, slot 0 is live, so `uboot0` is the U-Boot that runs. If
+[slot 1 is live](#which-slot-is-live) on your goggles, use `uboot1` instead. U-Boot
+partitions are not mounted, so they can be written from the root shell. The live
+`userapp` can't.
 
 Copy these to the SD card root:
 
@@ -188,8 +207,13 @@ Power-cycle. Tap Enter during `bootdelay`; the U-Boot console now opens with
 
 ## 5. Write the Walksnail-Open userapp and patched kernel from U-Boot
 
-`userapp0` is live, so write both userapp slots and the kernel from the U-Boot
-prompt, not from Linux.
+Write both userapp slots and the kernel from the U-Boot prompt, not from Linux.
+Writing both means it doesn't matter which slot is live.
+
+> **These images are 39.44.18.** Don't put them on goggles that run 39.44.27: the UI
+> and radio firmware would no longer match. Use the files from the
+> [39.44.27 release](https://github.com/Fire18Parrot/Walksnail-Open/releases/tag/images-39.44.27-v1)
+> instead, which also has a full 39.44.18 rollback set.
 
 Copy these to the SD card root:
 
@@ -273,7 +297,7 @@ It does not touch the kernel, DTB, U-Boot, RTOS, or the verified boot chain.
 
 ## Recovery
 
-- **Userapp fails to mount / stock services fail:** enter the patched U-Boot
+- **Userapp fails to mount / stock services fail (39.44.18):** enter the patched U-Boot
   (`welcome2anddy`) and write `stock-userapp-recovery.img` to both slots:
 
   ```text
@@ -301,8 +325,7 @@ It does not touch the kernel, DTB, U-Boot, RTOS, or the verified boot chain.
 | `userapp1` | `0x1D60000` | `0xD00000` | same image |
 
 These are absolute offsets for U-Boot's `qspi update`; it does not add
-`0x110000`. `userapp0` is the live slot (`part_info` bit 11, mounted at
-`/local`); `userapp1` is written for completeness.
+`0x110000`. Either userapp can be the [live slot](#which-slot-is-live), so write both.
 
 ## Troubleshooting
 
@@ -322,7 +345,7 @@ These are absolute offsets for U-Boot's `qspi update`; it does not add
   the update image from a **USB flash drive on a micro-USB OTG adapter**, with no
   external power for the drive. The U-Boot steps (`fatload mmc 0:1 …`) still
   read from the SD slot; without a working slot, write those images from Linux
-  only where the guide says it is safe (`uboot0`), or ask on Discord first.
+  only where the guide says it is safe (the U-Boot step), or ask on Discord first.
 - **Can I skip the alpha firmware?** Yes, with the [USB install](install.html).
 - **Will a factory reset or a `userapp` reflash bring back the unknown password?**
   No. Root is in the kernel and the U-Boot password is in `uboot0`.

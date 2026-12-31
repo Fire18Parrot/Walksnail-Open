@@ -5,7 +5,7 @@ These are the images produced by the Walksnail-Open project for the Walksnail
 Avatar HD Goggles V1 (Fat Shark Dominator HD, Artosyn AR9201).
 
 Install guide:
-  https://fire18parrot.github.io/Walksnail-Open/install.html
+  https://fire18parrot.github.io/Walksnail-Open/install-uart.html
 
 Build them yourself:
   https://fire18parrot.github.io/Walksnail-Open/prebuilt.html
@@ -26,8 +26,11 @@ Offsets (absolute QSPI, U-Boot qspi update):
 
 You still need
 --------------
-- The signed alpha 20.22.4 OTA. It is the only way to get the known root
-  (artosyn) and U-Boot (welcome2anddy) credentials on a stock 39.44.18 unit.
+These files are for the UART route. The normal install works over USB and does not
+need them: https://fire18parrot.github.io/Walksnail-Open/install.html
+
+- The signed alpha 20.22.4 OTA. It gives the known root (artosyn) and U-Boot
+  (welcome2anddy) passwords.
   Rename it to a higher filename version (e.g. Avatar_Gnd_99.99.99.img) for
   the SD anti-downgrade check.
 - The official 39.44.18 OTA. It restores the 39 layout and keeps the alpha

@@ -62,5 +62,5 @@ examples/doom/src/build.sh native   # host test build
 
 ## Status
 
-Fully tested on real goggles hardware. The host build (Freedoom, file framebuffer,
+Fully tested on the Goggles V1; not tested on the Goggles X. The host build (Freedoom, file framebuffer,
 scripted keys) remains for testing changes without goggles.

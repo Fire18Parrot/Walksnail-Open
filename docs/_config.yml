@@ -11,6 +11,7 @@ show_excerpts: false
 header_pages:
   - index.md
   - install.md
+  - status.md
   - prebuilt.md
   - research.md
   - analog.md

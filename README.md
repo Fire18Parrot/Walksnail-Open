@@ -13,84 +13,21 @@
 Reverse engineering and open firmware work for the **Walksnail Avatar HD
 Goggles V1** (Fat Shark Dominator HD), which uses the Artosyn AR9201 SoC.
 
-Goal: understand the whole firmware first, then add features through a stable
-base image that is flashed once and extended with sideloaded plugins. Analog
-FPV reception is one possible feature, not the only one.
+Goal: understand the firmware and extend it with plugins, without closing off the
+stock features. The plugin layer and an on-screen menu also run on the **Goggles X**.
 
-## Current state
+## What you get
 
-- Firmware `Avatar_Gnd_39.44.18.img` parsed (OTRA v4) and all partitions
-  extracted to `work/gnd_extracted`.
-- Boot chain mapped end to end (`analysis/bootchain.md`).
-- Baseband RTOS loading understood (`analysis/baseband-rtos.md`): `boot_assist`
-  loads the `a7_rtos` image with an OTRA magic check and a byte-sum checksum,
-  then starts CPU 3. No RSA/signature check in that userspace loader.
-- RTOS baseband CLI mapped (`analysis/baseband-cli.md`) with RF/BB register
-  access commands and a full name/symbol table.
-- Userspace and modules inventoried (`analysis/userspace-inventory.md`).
-- Plugin layer implemented under `plugin-layer/` and installed into the
-  extracted `userapp` tree; a full partition-sized JFFS2 image has been built
-  and round-tripped.
-- Standalone on-screen mod menu (`modmenu` plugin): hold BACK to draw a
-  plugin/file/script menu over the live UI. Keys are sniffed from
-  `fpv_grd_service`'s loopback UDP packets; the ADC and stock UI are untouched.
-  See [`docs/modmenu.md`](docs/modmenu.md).
-- Browser mod menu (`webui` plugin) over the USB/RNDIS link; see
-  [`docs/webui.md`](docs/webui.md).
-- `keyshim` preload: while the mod menu or a game is open, key presses no longer
-  reach the stock `GlassesUI` (active after one reboot); see
-  [`plugin-layer/overlay/plugins/keyshim/README.md`](plugin-layer/overlay/plugins/keyshim/README.md).
-- **Avatar HD Goggles X** (contributed by @pablormago): the plugin runtime and
-  an on-screen menu run on a rooted stock X (39.44.18). The menu (`gxmenu`) is a
-  normal Qt QWS client window of the stock UI, and an installer kit changes
-  one line of `run.sh` (with backup and verify-or-restore). Nothing is flashed.
-  See [`docs/goggles-x.md`](docs/goggles-x.md) and
-  [`plugin-layer/goggles-x`](plugin-layer/goggles-x/README.md).
-- `keyshim` fix: the ARM `getpeername` syscall number was wrong (368 instead
-  of 287), so keys sent with a connected `send()` were not grabbed. It's fixed
-  in the source and in the V1 SD kit (`flash/modmenu-sd/plugins.tar.gz`). The
-  flashable userapp images in the releases still have the old build.
-- `doom` plugin: Doom on the goggles' screen with the glass keys (bring your own
-  WAD); see [`plugin-layer/overlay/plugins/examples/doom/README.md`](plugin-layer/overlay/plugins/examples/doom/README.md).
-- Wi-Fi mod (`usbwifi` plugin, experimental): a Realtek USB Wi-Fi adapter on the
-  internal micro-USB (OTG) port joins your network through a captive-portal setup, with SSH and a
-  live screen mirror at `:8088`; see [`docs/wifi.md`](docs/wifi.md).
-- One-time flash procedure documented in `flash/README.md`.
+- **Mod menu** on the goggles' screen: hold BACK ([guide](docs/modmenu.md))
+- **Web menu** in your browser over USB ([guide](docs/webui.md))
+- **Avatar 39.44.27 for the V1**, which Caddx didn't release for these goggles
+  ([release](https://github.com/Fire18Parrot/Walksnail-Open/releases/tag/images-39.44.27-v1))
+- **Plugins**: Doom ([guide](docs/doom.md)), Wi-Fi through a USB adapter with a live
+  screen mirror ([guide](docs/wifi.md)), a soft greyscale analog picture
+  ([guide](docs/analog.md)), or [write your own](docs/plugin-api.md)
+- **Goggles X** support, contributed by @pablormago ([guide](docs/goggles-x.md))
 
-## Recent discoveries
-
-Ongoing research into the **Walksnail 1S VTX V2** (same AR9201 SoC, the air
-unit rather than the goggles) has turned up:
-
-- **Debug UART pads on the VTX board** give a real console to both U-Boot and
-  the Linux login prompt (`ttyS0`) — separate from the MSP/OSD UART
-  `fpv_sky_service` uses on the FPV link. Pinout and wiring:
-  [`docs/hardware.md`](docs/hardware.md).
-- **The U-Boot console password check is the same mechanism and the same
-  stored digest across firmware generations** — raw, unsalted MD5 of the
-  typed command line, confirmed independently on both the V1 goggles' and the
-  VTX's own U-Boot builds (`83c8629b28f36b88e970c2952c174949`). Live-verified
-  against the actual running code (not just static analysis) using the local
-  QEMU machine below. Details: [`analysis/uboot-password.md`](analysis/uboot-password.md).
-- **The local `-M artosyn` QEMU machine now boots raw firmware, not just
-  Linux kernels.** A one-line change lets U-Boot itself run under QEMU via the
-  generic loader, fully interactively, reproducing real-hardware behavior
-  byte-for-byte — a safe way to test password/console hypotheses without
-  touching physical hardware. The VTX's own kernel also boots under QEMU
-  further than the goggles' kernel did, before hitting a different deadlock
-  (a genuine kernel spinlock, not a timing issue). Details:
-  [`analysis/qemu.md`](analysis/qemu.md).
-- **The VTX's SD/storage-chip password-reset injection path is a hardware
-  dead end on units with a broken USB port**: the clean-system upgrade
-  scanner (`ar_fpv_upgrade`) only looks at externally-mounted USB storage
-  (the VTX acting as USB host), not the VTX's own storage chip (exposed the
-  other way around, as a USB gadget). No physical SD slot exists as an
-  alternative. Details: [`analysis/vtx-root.md`](analysis/vtx-root.md).
-- GPIO bank/port mapping on the AR9201 confirmed from the real DTS: only
-  **port A of each GPIO bank is interrupt-capable**; a raw `/dev/mem` register
-  write to an interrupt-capable port (e.g. the clean-system button's GPIO39)
-  risks hanging the device, while a non-interrupt port (e.g. GPIO137, also
-  the status LED) does not. Details: [`analysis/vtx-root.md`](analysis/vtx-root.md).
+**What works on which goggles: [`docs/status.md`](docs/status.md).**
 
 ## Install (quick start)
 
@@ -123,10 +60,20 @@ work/            extracted firmware, decompressed trees, built images, QEMU (loc
 extracted/       original vendor firmware packages and unpacked UI assets (local only)
 ```
 
+## Research
+
+Boot chain, baseband, radio, video and update format notes are in
+[`analysis/`](analysis/README.md). They are dated working notes, and some conclusions were
+later overturned; the index says which. A separate track covers the Walksnail 1S VTX V2:
+its [debug UART pads](docs/hardware.md) and [access notes](analysis/vtx-root.md).
+
 ## Host tooling
 
 | Tool | Purpose |
 |---|---|
+| `tools/goggles-usb-root.py` | root over the internal USB port: check, enroll an SSH key, persist, remove |
+| `tools/goggles-flash.py` | install the plugins; download and stage the 39.44.27 update |
+| `tools/build-v1-backport.sh` | build the 39.44.27 image for the V1 |
 | `tools/otra_extract.py` | parse OTRA v4 firmware and extract partitions (liblzo2) |
 | `tools/ota_patch.py` | inspect/patch OTRA headers and version fields; warns when the signed region changes |
 | `tools/firmware_inventory.py` | hash/compare partitions across firmware images (liblzo2) |
@@ -147,11 +94,11 @@ extracted vendor trees are **not committed**; they stay in the local `work/` and
 `extracted/` directories. The analysis documents name the exact files, offsets
 and symbols so results can be reproduced from a legally obtained firmware
 image. The Walksnail-Open-built images are published as **GitHub Release assets**
-(`images-39.44.18`), not in the git tree; the analog research captures are the
+(`images-39.44.27-v1` and `images-39.44.18`), not in the git tree; the analog research captures are the
 `research-data-2026-12` release asset; `tools/build-userapp-image.sh` and
 [`docs/prebuilt.md`](docs/prebuilt.md) reproduce them from an official OTA.
 
-## Build the base image
+## Build the 39.44.18 image
 
 The base image is the stock V1 `userapp` JFFS2 tree plus the plugin layer. The
 reproducible build starts from the official OTA:
@@ -167,11 +114,17 @@ patched kernel and U-Boot are built with `tools/patch-kernel-root.py` and
 `tools/patch_uboot_password.py`; full commands and hashes are in
 [`docs/prebuilt.md`](docs/prebuilt.md). Prebuilt assets are in the
 [release](https://github.com/Fire18Parrot/Walksnail-Open/releases/tag/images-39.44.18).
+For 39.44.27, use `tools/build-v1-backport.sh`; see
+[`analysis/v1-backport-39.44.27.md`](analysis/v1-backport-39.44.27.md).
 
 ## Safety
 
-Verified boot is left intact. Only the `userapp0`/`userapp1` JFFS2 partitions
-are written, from U-Boot, with the stock recovery image available.
+- Installing the plugins adds files under `/local` and edits its start-up script; no
+  firmware is flashed.
+- The 39.44.27 update writes the spare system slot (U-Boot included), the UI and the
+  radio firmware. A bad U-Boot write is the riskiest: it can leave the goggles
+  unable to start.
+- The web menu has no password. Keep it on the USB link or a network you trust.
 
 ## Community and contact
 

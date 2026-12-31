@@ -1,5 +1,9 @@
 # Avatar Goggles X — hardware and the DDR brick mode
 
+> **Read this first:** root over USB HID **works** on the X; see
+> [HID `ucmd` root](#hid-ucmd-root--confirmed-live-on-hardware-2026-12-12). Earlier sections that
+> call it unconfirmed or non-responsive describe tries with a frame that was 4 bytes short.
+
 Notes specific to the newer **Avatar Goggles X** main board (`VR-MAIN-PCB`,
 AR9201 "Sirius"). The signing-key relationship to V1 is in
 [`ota-signature.md`](ota-signature.md) (confirmed: X and V1 share the same

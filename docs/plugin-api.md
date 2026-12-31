@@ -5,8 +5,8 @@ title: Plugin API
 
 # Walksnail-Open plugin layer — API and operations
 
-Target: Walksnail Avatar HD Goggles V1 (Artosyn AR9201), stock 39.44.18
-userland. The layer is plain POSIX shell (BusyBox ash) and lives entirely on
+Target: Walksnail Avatar HD Goggles V1 (Artosyn AR9201), 39.44.18 and 39.44.27.
+The same runtime is used on the [Goggles X](goggles-x.html). The layer is plain POSIX shell (BusyBox ash) and lives entirely on
 the writable `userapp` partition, mounted at `/local`. The verified boot chain
 (ROM → SPL → U-Boot → kernel) is not modified.
 
@@ -67,8 +67,10 @@ Shipped examples:
 | `bootreport` | one-shot system report (kernel, mtd, mounts, modules, plugins) |
 | `modmenu` | hold BACK for an on-screen plugin/file/script menu; passively sniffs the keypad UDP packets, draws over the live UI |
 | `webui` | browser UI over USB: plugin control, file browser, script runner, logs |
-| `iqprobe` | read-only `/dev/mem` sweep of the unexplored baseband pages for an I/Q sample-tap register, plus a timestamped capture mode (host-tested only) |
+| `iqprobe` | research tool: read-only sweep of the baseband registers; run on a V1, found no sample register |
 | `doom` | Doom (doomgeneric) on the goggles' screen with the glass keys; needs your own WAD in `/record/doom/` |
+| `usbwifi` | Wi-Fi through a USB adapter, plus a live screen mirror ([guide](wifi.html)) |
+| `analog` | analog picture on the goggles' screen; needs the `avlive` program ([guide](analog.html)) |
 
 ---
 
@@ -395,7 +397,7 @@ doom) take a **key grab**: write your PID to `/tmp/keygrab`. While that process
 is alive, the `keyshim` preload inside `fpv_grd_service` swallows key packets so
 `GlassesUI` never sees them; delete the file to release. Keys are read from the
 mirror port `127.0.0.1:6223` (UDP, `40 <key> <flag> <grabbed>`). The shim is
-enabled by patching `run.sh` and needs one reboot.
+enabled by patching `run.sh` and needs one power cycle.
 
 A tool can also **reserve one gesture**: write `<pid> <key> <flag>` to
 `/tmp/keyreserve`. While that PID is alive, that exact key and flag never reach

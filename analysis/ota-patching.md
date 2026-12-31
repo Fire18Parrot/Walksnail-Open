@@ -32,7 +32,7 @@ Consequences:
   `metadata_end` values around 0x9062c, after 0x160, and is covered by the
   hash). Changing a partition's `upgrade` flag therefore invalidates the RSA
   signature, exactly like changing a payload.
-- **Correction (2026-12-20, confirmed under emulation):** an all-zero signature
+- **Correction (2026-12-20, confirmed under emulation and then on a V1):** an all-zero signature
   is *accepted* by the stock `rsa_verify_image`. It compares only
   `mp_unsigned_bin_size(sig^e mod n)` bytes, which is 0 for `sig = 0`. A
   repacked image with a correct SHA-256 at 0x40, a zero signature and
@@ -90,4 +90,4 @@ The only options are:
 The stock RSA key is
 `work/sky_extracted/initramfs/etc/artosyn_upgrade_public_rsa2048.pem`
 (2048-bit, `e = 65537`, no PKCS#1 padding). Losing the private key is why a
-modified payload cannot be re-signed.
+modified payload cannot be re-signed; use the all-zero signature described above instead.

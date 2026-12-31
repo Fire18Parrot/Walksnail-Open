@@ -1,5 +1,8 @@
 # Password cracking campaign
 
+> **Archived.** Cracking is no longer needed: USB root works without the password, and the patched
+> kernel and U-Boot have known ones.
+
 Host: single NVIDIA RTX 2060 (hashcat 8.1, `-O -w 3`). Measured: raw MD5
 ~17–30 GH/s; md5crypt (mode 500) ~82 MH/s.
 

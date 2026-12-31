@@ -9,23 +9,11 @@ Walksnail-Open is reverse-engineering and open-firmware work for the **Walksnail
 Avatar HD Goggles V1** (Fat Shark Dominator HD), built around the Artosyn
 **AR9201** SoC.
 
-The goal is to understand the whole firmware first, then add features through a
-stable base image that is flashed once and extended with sideloaded plugins.
+It adds an on-screen menu, a web menu and plugins to the stock firmware, and brings
+Avatar 39.44.27 to the V1. The plugin layer and an on-screen menu also run on the
+[Goggles X](goggles-x.html).
 
-## What is known
-
-- Firmware `Avatar_Gnd_39.44.18.img` parsed (OTRA v4); all partitions extracted
-  and hashed.
-- Boot chain mapped end to end: ROM → SPL → U-Boot → Linux Image + DTB →
-  initramfs → `run.sh`.
-- Baseband RTOS loading and the `a7_rtos` image format are documented, including
-  the RTOS CLI and RF/BB register interface.
-- The AV8003/AR8003 RF subsystem is mapped: 2.4/5.8 GHz, 1.25–40 MHz,
-  BPSK–256-QAM, LDPC/HARQ, 2-chain MIMO, proprietary OFDM.
-- A plugin layer lives on the `userapp` partition and is started from `run.sh`.
-- The plugin layer and an on-screen menu also run on the **Goggles X**, with no
-  flashing; see [Goggles X](goggles-x.html).
-- A minimal `-M artosyn` QEMU machine boots the stock kernel to late init.
+**See [Status](status.html) for what works on which goggles.**
 
 ## Quick start
 
@@ -47,7 +35,7 @@ Everything is on GitHub:
 **[github.com/Fire18Parrot/Walksnail-Open](https://github.com/Fire18Parrot/Walksnail-Open)**
 
 The public repository contains the research notes, host tooling, the plugin
-layer and the flash/SD-boot procedures. Vendor firmware images and extracted
+layer and the flashing guides. Vendor firmware images and extracted
 trees are not redistributed; the notes give the exact offsets and hashes so the
 work can be reproduced from a legally obtained image.
 
@@ -55,12 +43,14 @@ work can be reproduced from a legally obtained image.
 
 - [Install](install.html) — over USB: root, optional 39.44.27 firmware, mod menu
 - [UART install](install-uart.html) — the older route through the alpha firmware, and recovery
-- [Prebuilt images](prebuilt.html) — release download, hashes, and the from-OTA build
+- [Status](status.html) — what works, on which goggles
+- [Prebuilt images](prebuilt.html) — downloads, hashes and how to build them
 - [Research notes](research.html) — bootchain, baseband, RF, userspace, OTA
 - [Plugin API](plugin-api.html) — manifest, lifecycle, CLI, video integration
 - [Mod menu](modmenu.html) — hold BACK for an on-screen menu; plugins, files, script runner
 - [Web mod menu](webui.html) — browser UI over USB; plugins, files, script runner
 - [Wi-Fi mod](wifi.html) — USB Wi-Fi adapter: join your network, SSH, live screen mirror (experimental)
+- [Doom](doom.html) — with the glass keys
 - [Analog](analog.html) — low-resolution analog picture from the receiver gain loop
 - [Flash guide](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/flash/README.md)
 - [Plugin layer source](https://github.com/Fire18Parrot/Walksnail-Open/tree/main/plugin-layer)
@@ -68,12 +58,10 @@ work can be reproduced from a legally obtained image.
 
 ## Safety
 
-The **SD-kit plugin install** only uses the writable `userapp` JFFS2 partition
-and leaves the boot chain intact. The **full image** path also replaces the
-`userapp`, the kernel, and `uboot0` with raw partition writes; those are
-documented with the stock recovery image and a readback check. A bad QSPI write
-can still leave the goggles unbootable, and a bad `uboot0` write is the riskiest
-step.
+Installing the plugins adds files under `/local` and edits its start-up script; no
+firmware is flashed. The optional 39.44.27 update writes the spare system slot, the UI and the radio firmware.
+Raw writes over UART are for recovery and are the riskiest: a bad U-Boot write leaves
+the goggles unable to start.
 
 ## Community and contact
 

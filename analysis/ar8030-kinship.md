@@ -1,5 +1,8 @@
 # AR9201 vs AR8030: shared baseband IP, and what it means for raw I/Q
 
+> **Partly superseded.** The register comparison stands, but the sample tap it hoped for was
+> ruled out on hardware: see [`ar9201-analog-iq.md`](ar9201-analog-iq.md).
+
 Date: 2026-12-07. Prompted by the Mads Tech `#caddx-avatar-hd-ascent` thread
 (zahnatom: "same architecture as the 8030 … programmable RTOS MAC and a
 configurable but fixed-function PHY … WiMAX-derived, same OFDM numerology").

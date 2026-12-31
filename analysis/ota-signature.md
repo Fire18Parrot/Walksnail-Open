@@ -25,8 +25,11 @@ Verified with the stock key:
 | `Avatar_Gnd_39.44.18.img` (V1) | OK |
 
 All three use the same key. A user-supplied *stock* OTA therefore passes the
-official USB recovery; only images re-signed without the vendor key would be
-rejected.
+official USB recovery; images signed with another key are rejected.
+
+**Exception (2026-12-20):** the vendor updater also accepts an **all-zero** signature when
+the SHA-256 is right. Confirmed on a rooted V1 through the SD update; see
+[`v1-backport-39.44.27.md`](v1-backport-39.44.27.md) §3.
 
 ## Avatar Goggles X uses the same signing key (confirmed, 2026-12-12)
 

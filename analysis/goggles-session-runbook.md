@@ -1,5 +1,8 @@
 # Next goggles session: runbook
 
+> **Archived.** This was the checklist for a session in December 2026. The sample-tap question
+> it prepares for was settled later: see [`analog-iq-research.md`](analog-iq-research.md).
+
 Everything here was prepared on the laptop (2026-12-07) so the time with the
 goggles is spent only on measurements. Background: `ar8030-kinship.md`.
 All steps in parts A–C are **read-only** (`/dev/mem` mapped read-only, no

@@ -11,7 +11,7 @@ goggles' screen live in a browser.
 
 ## What you need
 
-- Goggles with Walksnail-Open installed ([Install](install.html)).
+- A V1 with Walksnail-Open installed ([Install](install.html)).
 - A **micro-USB OTG adapter** (or OTG cable) for the internal micro-USB port on the motherboard. That port is
   the **only OTG-capable port**; the outside USB-C port carries video only and cannot host a USB device.
 - A supported adapter:

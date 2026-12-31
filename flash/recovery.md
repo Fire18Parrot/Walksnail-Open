@@ -4,9 +4,7 @@ This covers the official Walksnail serial/USB recovery procedure and the two
 Walksnail-Open paths that use the same hardware. Read the whole page before starting.
 
 For a normal Walksnail-Open install, use [`../docs/install.md`](../docs/install.md).
-The important prerequisite: a stock 39.44.18 unit has no known root password and
-no known U-Boot console token, so the signed **alpha 20.22.4** OTA must be
-flashed first. This page is for recovery and for users who already have root.
+This page is for recovery, and for raw writes from the U-Boot console.
 
 ## Hardware setup (official procedure)
 
@@ -42,7 +40,7 @@ Use this to unbrick, or to return to stock after trying Walksnail-Open.
    update path instead, with a higher filename version (e.g.
    `Avatar_Gnd_99.99.99.img`). The filename bypasses the anti-downgrade check;
    the payload is still the signed alpha image, so the RSA check passes. This is
-   the confirmed downgrade path used by the Walksnail-Open install.
+   the confirmed downgrade path used by the UART install.
 3. With the power switch **off**, plug in the battery.
 4. **Press and hold `u`** on the serial keyboard while switching power on.
 5. Release `u` once the console starts printing.
@@ -58,17 +56,16 @@ If no upgrade prompt appears, repeat the power-on while holding `u`.
 
 **Important:** this path runs U-Boot's `do_upgrade` stack, which prints
 `Verify upgrade image...` and `Verify upgrade image success`, and aborts on
-`signature verify failed` / `sanity check failed`. A modified OTA will **not**
-flash here. Do not rename an Walksnail-Open image to the official filename and expect
-it to work.
+`signature verify failed` / `sanity check failed`. Use an official image here. The
+modified 39.44.27 image has only been tested through the SD update, not this path.
 
 ## Path B — flash Walksnail-Open from the patched U-Boot prompt
 
 This uses the same UART and USB/SD, but stops at the U-Boot prompt instead of
 launching the verified USB updater. It requires the **patched** `uboot0`
-(`welcome2anddy`): a stock 39.44.18 U-Boot asks for an unknown MD5 token. Follow
-[`../docs/install-uart.md`](../docs/install-uart.md) stages 1–3 first (alpha → 39.44.18 →
-write patched `uboot0` from Linux).
+(`welcome2anddy`): a stock 39.44.18 U-Boot asks for an unknown MD5 token. The ways to
+get it are at the top of [`README.md`](README.md). These images are for 39.44.18; for
+39.44.27 use the files and offsets in its release.
 
 1. Put the Walksnail-Open images on the USB stick or SD card (FAT partition, root):
 
@@ -135,7 +132,7 @@ This is the "boot momentarily from USB" path. It disappears on reset.
 The Walksnail-Open `userapp` and kernel writes leave ROM/SPL/U-Boot intact, and the
 patched `uboot0` still boots. Recovery:
 
-- Re-enter the patched U-Boot (tap Enter at power-on, **`welcome2anddy`**) and
+- On 39.44.18, re-enter the patched U-Boot (tap Enter at power-on, **`welcome2anddy`**) and
   write `stock-userapp-recovery.img` to **both** slots with Path B's commands.
 - Optionally re-write the stock kernel as well; the alpha kernel already gives
   `artosyn` root.

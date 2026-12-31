@@ -33,7 +33,7 @@ Rendered offline from a raw capture of the radio's gain updates (the goggles' sc
 - **No colour, and no way to add it in software.** Colour needs the 3.58 MHz colour subcarrier;
   the signal path we use stops at about 100 kHz. See below.
 - **One channel, set by hand.** Tested with a VTX on 5917 MHz.
-- **No OSD, no recording, no menu integration yet.** Run from a root shell.
+- **No OSD and no recording.**
 
 ## How it works
 
@@ -66,6 +66,9 @@ average over less time, and for any raw sample buffer anywhere in the chip; neit
 That is why the picture is soft and greyscale.
 
 ## Trying it
+
+With the [`analog` plugin](https://github.com/Fire18Parrot/Walksnail-Open/tree/main/plugin-layer/overlay/plugins/examples/analog)
+installed and `avlive` on the SD card, start and stop it from the mod menu. To run it by hand:
 
 You need rooted goggles with a root shell over USB (see [Install](install.html)), an
 analog VTX on 5917 MHz, and the ARM toolchain. Tools and build:

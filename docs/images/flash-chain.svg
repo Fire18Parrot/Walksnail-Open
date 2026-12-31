@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="470" viewBox="0 0 1000 470" font-family="Inter, Segoe UI, Roboto, sans-serif">
   <rect width="1000" height="470" fill="#f7f9fc"/>
-  <text x="32" y="42" font-size="24" font-weight="700" fill="#10243e">Walksnail-Open flash chain — Goggles V1</text>
-  <text x="32" y="66" font-size="13" fill="#60758a">Each stage is required. The alpha flash is the write channel; without it there is no known root or U-Boot console.</text>
+  <text x="32" y="42" font-size="24" font-weight="700" fill="#10243e">Walksnail-Open UART install — Goggles V1</text>
+  <text x="32" y="66" font-size="13" fill="#60758a">The older route. The normal install works over USB and does not need these stages.</text>
 
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -42,8 +42,8 @@
   <text x="769" y="144" font-size="12" fill="#7a5226">From the patched U-Boot</text>
   <text x="769" y="162" font-size="12" fill="#7a5226">qspi update userapp0/1</text>
   <text x="769" y="180" font-size="12" fill="#7a5226">qspi update kernel</text>
-  <text x="769" y="204" font-size="12" fill="#7a5226">userapp0 is the live /local</text>
-  <text x="769" y="220" font-size="12" fill="#7a5226">slot — never write it live</text>
+  <text x="769" y="204" font-size="12" fill="#7a5226">write both slots; never</text>
+  <text x="769" y="220" font-size="12" fill="#7a5226">write the live one in Linux</text>
 
   <line x1="233" y1="162" x2="263" y2="162" stroke="#2f6f9f" stroke-width="2" marker-end="url(#arrow)"/>
   <line x1="468" y1="162" x2="498" y2="162" stroke="#2f6f9f" stroke-width="2" marker-end="url(#arrow)"/>
@@ -54,7 +54,7 @@
   <text x="281" y="312" font-size="16" font-weight="700" fill="#1c4a26">Walksnail-Open on 39.44.18 + artosyn root</text>
   <text x="281" y="338" font-size="13" fill="#2c5134">modmenu + webui start from the modified userapp at boot</text>
   <text x="281" y="360" font-size="13" fill="#2c5134">web UI: http://192.168.3.100:8080/ · on-screen: hold BACK</text>
-  <text x="281" y="382" font-size="12" fill="#4d6b54">No OTA signature is bypassed; only raw partitions are written, from a root shell or U-Boot.</text>
+  <text x="281" y="382" font-size="12" fill="#4d6b54">Raw partitions are written from a root shell or U-Boot.</text>
 
   <line x1="862" y1="230" x2="737" y2="285" stroke="#4d6b54" stroke-width="2" marker-end="url(#arrow)"/>
 

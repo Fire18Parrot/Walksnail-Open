@@ -1,5 +1,8 @@
 # U-Boot command authorization / "uboot password"
 
+> **The stock password is still unknown, but no longer needed:** the patched U-Boot accepts
+> `welcome2anddy`; see [`../flash/README.md`](../flash/README.md).
+
 Status: static analysis of `work/uboot.bin` (V1) plus community references.
 The console password has not been recovered; cracking is in progress.
 

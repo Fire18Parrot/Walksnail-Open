@@ -4,6 +4,10 @@ Reverse-engineering notes for the Walksnail Avatar HD Goggles V1
 (`Avatar_Gnd_39.44.18.img`, board type 0). Each document separates confirmed
 findings from inferences and cites file paths, addresses or command output.
 
+These are **dated working notes, not user guides**. For what works today see
+[`../docs/status.md`](../docs/status.md). Notes with a box at the top are archived or were
+partly overturned; the box says what replaced them.
+
 | Document | Contents |
 |---|---|
 | `bootchain.md` | ROM -> SPL -> U-Boot -> Linux -> rcS -> `run.sh`; partition map; GPT/`part_info`; trust boundaries |
@@ -15,12 +19,12 @@ findings from inferences and cites file paths, addresses or command output.
 | `ota-patching.md` | safe OTA header edits, the signed-region boundary, and `tools/ota_patch.py` |
 | `v1-backport-39.44.27.md` | 39.44.27 (no V1 image) backported to V1: partition diff, IMU moved to `/dev/ar_imu`, zero-signature acceptance in `rsa_verify_image`, SD/U-Boot install + rollback |
 | `old-firmware-root.md` | old-firmware root hashes; alpha 20.22.4 root = `artosyn` |
-| `password-cracking.md` | crack targets, completed spaces, running/queued jobs |
+| `password-cracking.md` | archived: crack targets and completed spaces |
 | `a7_rtos-symbols.tsv` | 9224 name/reference rows recovered from `a7_rtos.bin` |
 | `a7_rtos-idents.tsv` | 4629 identifier-like names with approximate function addresses |
 | `userspace-inventory.md` | ELF inventory of `work/fs/userapp` binaries, libraries and modules |
 | `firmware-inventory.md` / `.json` | Partition offsets, sizes, hashes and variant differences across V1/X/Lite/Mini/SE/Sky |
-| `goggles-x.md` | Avatar Goggles X: the probable root vector (unauthenticated root `ar_dbg_service` over USB-RNDIS → dropbear, no flash) + plan; shared OTA key; the DDR 2400 vs 2133 brick mode; "never write SPL to X" |
+| `goggles-x.md` | Avatar Goggles X: confirmed root over USB HID `ucmd`, plugin port; shared OTA key; the DDR 2400 vs 2133 brick mode; "never write SPL to X" |
 | `qemu.md` | QEMU status: stock kernel boots on the custom `-M artosyn` machine to late init (RTOS/ICC-blocked); user-mode emulation and virtual devices |
 | `sd-boot.md` | booting a custom initramfs/userland from the SD card via U-Boot (no flash): uImage ramdisk, `initrd_high`, uncompressed cpio, `rdinit=` |
 | `exploit-surface.md` | boot-time root parsing of removable media: `/record` inputs, call graph, boundedness, the `fpv_get_freq_table` stack-smash, MP4/FFmpeg vector, virtual-card testing |
@@ -32,7 +36,7 @@ findings from inferences and cites file paths, addresses or command output.
 | `analog-iq-research.md` | **summary of the 2026-12-19 analog/raw-I/Q hunt**: every reachable receive stage tested and closed (RF8003S full bit sweep, LO push, DMA, clock divider, 40 MHz, equalizer bypass, SRAM, MON_OUT, M7); the gain loop (~100 kHz, no phase) is the software ceiling; baseband-restart fix for avlive; safety list. Log: `analog-iq-research-log.md`; code: `research/iq-2026-12-19/` |
 | `ar8030-tap-vs-ar9201.md` | why AnalogAscention's AR8030 sample tap has no AR9201 counterpart |
 | `rtos-iq-hunt.md` | live RTOS image identity, repack tool, MMIO map, raw-IQ hunt log, AR8030 sample-tap hypothesis and the `iqprobe` experiment |
-| `goggles-session-runbook.md` | ordered, mostly read-only checklist for the next goggles session (LO-word check, `iqprobe watch`, analog spectrum, Wi-Fi driver load) |
+| `goggles-session-runbook.md` | archived: ordered, mostly read-only checklist for a December 2026 session (LO-word check, `iqprobe watch`, analog spectrum, Wi-Fi driver load) |
 | `ar8030-kinship.md` | AR9201 vs AR8030: a shared baseband sub-block (9201 `0x240`–`0x2ff` = 8030 `0xc10`–`0xccf`), why the AR8030 status bank/taps have no 2 KiB-block counterpart, the step-gating gap in the old sweeps and `iqprobe watch`, and an AR8030-VTX interop test |
 | `ar8020-sdk.md` (local only, not published: describes vendor SDK internals) | The Artosyn AR8020 SDK: no I/Q or capture API, a named AR8003S driver, a code base shared with our RTOS |
 | `receive-path.md` | RX path RF→demod→ISR→ICC; SPI readback sequence; corrects the `0x6068` inventory's `+0x800` address shift and the "SPI write-only" claim |

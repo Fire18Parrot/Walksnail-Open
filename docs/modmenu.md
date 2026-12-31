@@ -27,7 +27,8 @@ exits.
 
 `fpv_grd_service` sends every key as a 3-byte UDP datagram to `127.0.0.1:6222`
 (`40 <key> <flag>`). `GlassesUI` is the stock consumer; `modmenu` passively
-sniffs the same packets with `AF_PACKET`, so stock keys keep working.
+sniffs the same packets with `AF_PACKET`, so stock keys keep working while the menu is
+closed.
 
 The menu is composited over the running UI: the panel blends `/dev/fb0` with
 alpha, so the daemon paints opaque pixels into all three framebuffer buffers at
@@ -38,9 +39,9 @@ The three buffers are snapshotted when the menu opens and restored when it
 closes.
 
 **Stock UI and the keys.** With the `keyshim` preload active (installed, then
-one reboot), the menu takes a key grab while open, so `GlassesUI` does not see
+one power cycle), the menu takes a key grab while open, so `GlassesUI` does not see
 the presses: no stock menu opens underneath. The grab is tied to the daemon's
-PID and lapses on its own if the daemon dies. Before the reboot, the menu falls
+PID and lapses on its own if the daemon dies. Before the power cycle, the menu falls
 back to sniffing and the stock UI also reacts to the keys.
 
 **Do not restart `GlassesUI` manually.** Its display threads can get stuck in
@@ -57,23 +58,16 @@ until a power cycle.
 
 ## Install
 
-If the plugin layer is already installed:
+From a PC, over USB:
 
 ```sh
-pluginctl install /record/plugins/modmenu --enable
-pluginctl start modmenu
+python3 tools/goggles-flash.py plugins
 ```
 
-For a stock `userapp` (no `/local/plugins`), use the SD kit in
-[`flash/modmenu-sd/`](https://github.com/Fire18Parrot/Walksnail-Open/tree/main/flash/modmenu-sd):
-copy `plugins.tar.gz` and `install-modmenu.sh` to the SD root, then run:
+Then switch the goggles off and on once. To install by hand from an SD card, use the kit in
+[`flash/modmenu-sd/`](https://github.com/Fire18Parrot/Walksnail-Open/tree/main/flash/modmenu-sd).
 
-```sh
-sh /record/install-modmenu.sh
-```
-
-The script installs the layer, adds the boot hook to `/local/shell/run.sh`, and
-starts the supervisor. The binary is static ARM (musl), so no toolchain is
+The binary is static ARM (musl), so no toolchain is
 needed on the goggles. Sources, key protocol and build notes are in the plugin
 README and
 [`analysis/key-input.md`](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/analysis/key-input.md).

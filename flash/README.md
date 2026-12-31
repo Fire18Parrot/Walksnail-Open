@@ -1,36 +1,27 @@
-# Walksnail-Open one-time image flash guide (`userapp` + kernel + U-Boot)
+# Raw image flash guide (`userapp` + kernel + U-Boot, over UART)
 
-Target: **Walksnail Avatar HD Goggles V1 / Fat Shark Dominator HD**, firmware
-`Avatar_Gnd_39.44.18.img` only.
+Target: **Walksnail Avatar HD Goggles V1 / Fat Shark Dominator HD** on firmware
+**39.44.18** only.
 
-## Prerequisite: this guide is stage 3–4 only
+> **You probably don't need this page.** The normal [install](../docs/install.md) works
+> over USB, and firmware updates go over the SD card. Use this one for raw writes from
+> the U-Boot console: recovery, or the patched kernel.
 
-A stock 39.44.18 goggles has an unknown Linux root password, an unknown U-Boot
-console token, and an OTA verifier that rejects unsigned images. **You cannot
-start here.** The full chain is:
+You need UART and a U-Boot console that accepts **`welcome2anddy`**. To get it, either:
 
-1. **Signed alpha 20.22.4 first.** Rename the official `Avatar_Gnd_20.22.4.img`
-   to a higher filename version (e.g. `Avatar_Gnd_99.99.99.img`) and run the
-   goggles' normal SD update. That gives **root / `artosyn`** and the U-Boot
-   console **`welcome2anddy`**.
-2. **Official 39.44.18 OTA.** Run it from the alpha system. It rewrites the GPT
-   to the 39 layout and ships no kernel, so the alpha kernel survives and root
-   stays `artosyn`. It also replaces `uboot0` with the 39 build, so the console
-   is locked again.
-3. From the Linux root shell, write the patched U-Boot (safe: `uboot0` is not
-   mounted) with `flash/write-mtd.sh uboot0`.
-4. Power-cycle to the patched U-Boot and run the `qspi update` commands below
-   for the userapp and the patched kernel.
+- write the patched U-Boot from a root shell (below), with root from
+  `tools/goggles-usb-root.py`; or
+- update to the 39.44.27 image, which includes the patched U-Boot; or
+- follow the [UART install](../docs/install-uart.md) from the start, through the alpha
+  firmware.
 
-`userapp0` is the live slot (`part_info` bit 11, mounted at `/local`); write it
-from U-Boot, never from the running Linux system. The full step-by-step guide
-is [`../docs/install-uart.md`](../docs/install-uart.md).
+**Check [which slot is live](../docs/install-uart.md#which-slot-is-live) before you write anything.** It changes
+with every SD update. Never write the live userapp from the running Linux system.
 
 See [`recovery.md`](recovery.md) for the official UART+USB `u`-key recovery
 procedure and the USB-only temporary boot.
 
-> **Status and risk:** the images and JFFS2 round trips have been checked on the
-> host and the alpha→39 chain is confirmed on hardware. A bad QSPI write can
+> **Risk:** the UART chain is confirmed on hardware, but a bad QSPI write can
 > still leave the goggles unbootable. Keep the stock recovery image and UART
 > adapter available. Do not use these offsets on Goggles X, Lite, Mini, SE, Sky,
 > or another firmware release.
@@ -67,8 +58,8 @@ the new filesystem.
 
 ### Kernel
 
-The 39.44.18 OTA contains no kernel, so the alpha kernel survives step 2 and
-keeps root at `artosyn`. The optional newer kernel is the patched `gnd2426`
+The 39.44.18 and 39.44.27 updates contain no kernel, so whichever kernel you have
+stays. The optional newer kernel is the patched `gnd2426`
 image, written in the U-Boot step below:
 
 - `work/gnd39/kernel_artosyn.img` → `kernel.img` on the SD card
@@ -83,11 +74,10 @@ The stock `gnd2426` image has an unknown root hash; see
 
 ## Why both `userapp0` and `userapp1`
 
-The initramfs `rcS` selects the live userapp slot from U-Boot's `part_info`
-bootarg. On a V1 `part_info=27479` (0x6B57), bit 11 is set, so **`userapp0` is
-live and is mounted at `/local`**; `userapp1` is not used. That is why
-`userapp0` must be written from U-Boot, never from the running Linux system.
-Write the same image to both slots so either boot choice starts Walksnail-Open.
+The initramfs `rcS` picks the userapp slot from U-Boot's `part_info` bootarg: bit 11
+means `userapp0`, bit 12 means `userapp1`. SD updates switch between them, so either can
+be live ([how to check](../docs/install-uart.md#which-slot-is-live)). Writing the same image to both means either
+choice starts Walksnail-Open.
 This operation does **not** modify the GPT, DTB, OP-TEE, or RTOS partitions.
 
 | Slot | Absolute QSPI offset | Length |
@@ -127,14 +117,14 @@ never writes a raw device.
 
 ## Write the patched U-Boot from Linux
 
-After step 2 (the official 39.44.18 OTA) the 39 build has replaced `uboot0`, so
-the console token is unknown again. `uboot0` is not mounted, so it is safe to
-write from the Linux root shell (`root` / `artosyn`):
+An official 39.44.18 update brings back a U-Boot with an unknown console password.
+The U-Boot partitions are not mounted, so they can be written from a Linux root
+shell. Write the one in the live slot: `uboot0` for slot 0, `uboot1` for slot 1.
 
 ```sh
 cd /record
 sha256sum uboot0.img
-sh write-mtd.sh uboot0 uboot0.img
+sh write-mtd.sh uboot0 uboot0.img   # uboot1 if slot 1 is live
 ```
 
 If the card is mounted at `/media/mmcblk0p1` instead, `cd` there; the script
@@ -206,7 +196,7 @@ stock service startup. At a root shell (serial or SSH when available):
 ```sh
 /local/plugins/pluginctl doctor
 /local/plugins/pluginctl list
-/local/plugins/pluginctl enable hello
+/local/plugins/pluginctl install /local/plugins/examples/hello --enable
 /local/plugins/pluginctl start hello
 /local/plugins/pluginctl status hello
 /local/plugins/pluginctl logs hello 50
@@ -254,10 +244,10 @@ The recovery image is derived directly from
 `43ef038c7c5ab29173cb2dad6ff5542171c072a7331ddfa7c67ab211a299a0d1`).
 No stock OTA RSA private key is needed for this direct U-Boot partition write.
 
-## Why not repack the full OTA?
+## Modified update files
 
-The normal `artosyn_upgrade` / `libar_flash.so` path checks the OTA SHA-256/RSA
-signature. Walksnail-Open does not have Walksnail's private signing key, so a repacked
-full OTA is not expected to pass the stock updater. The raw routes write the
-`userapp` partitions and the kernel, and the patched `uboot0` is written from
-Linux; the signed alpha and 39.44.18 OTAs are still the only OTA files used.
+A repacked update file does work: the vendor updater accepts an all-zero signature as
+long as the SHA-256 is right. The 39.44.27 image is built that way with
+`tools/build-v1-backport.sh` and installs from the SD card like an official update. It
+has only been tried on rooted goggles. Details:
+[`../analysis/v1-backport-39.44.27.md`](../analysis/v1-backport-39.44.27.md).

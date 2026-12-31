@@ -26,7 +26,7 @@ cat gxos-x.tar.gz | ssh root@192.168.42.1 'cat > /tmp/gxos-x.tar.gz'
 ssh root@192.168.42.1 'cd /tmp && gzip -dc gxos-x.tar.gz | tar xf - && sh gxos-x/install.sh'
 ```
 
-Then reboot the goggles. The installer checks the kit, self-tests the keyshim
+Then switch the goggles off and on. The installer checks the kit, self-tests the keyshim
 on the goggles and verifies the `run.sh` edit before keeping it.
 `sh gxos-x/uninstall.sh` puts everything back.
 

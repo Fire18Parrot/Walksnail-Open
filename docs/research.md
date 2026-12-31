@@ -5,7 +5,9 @@ title: Research notes
 
 The full notes live in
 [`analysis/`](https://github.com/Fire18Parrot/Walksnail-Open/tree/main/analysis).
-Each document separates confirmed facts from inference and speculation.
+Each document separates confirmed facts from inference and speculation. They are dated
+working notes: some conclusions were later overturned, and those say so at the top. For what
+works today, see [Status](status.html).
 
 ## Firmware and boot
 
@@ -20,7 +22,9 @@ Each document separates confirmed facts from inference and speculation.
 | [sd-boot.md](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/analysis/sd-boot.md) | Booting a custom initramfs from SD without flashing |
 | [qemu.md](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/analysis/qemu.md) | `-M artosyn` machine and where the stock kernel stops |
 | [alpha-bootlog.md](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/analysis/alpha-bootlog.md) | Annotated UART boot log of the alpha 20.22.4 firmware |
-| [password-cracking.md](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/analysis/password-cracking.md) | Hash-cracking campaign against the stock root and U-Boot passwords |
+| [password-cracking.md](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/analysis/password-cracking.md) | Archived: hash-cracking campaign, no longer needed |
+| [v1-backport-39.44.27.md](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/analysis/v1-backport-39.44.27.md) | How the 39.44.27 image for the V1 is built |
+| [goggles-x.md](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/analysis/goggles-x.md) | Goggles X: USB root, hardware, plugin port |
 | [vtx-root.md](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/analysis/vtx-root.md) | Root/access notes for the Walksnail 1S VTX V2 |
 
 ## Baseband and RF
@@ -42,10 +46,11 @@ Each document separates confirmed facts from inference and speculation.
 
 | Document | Contents |
 |---|---|
+| [analog-iq-research.md](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/analysis/analog-iq-research.md) | **Start here:** summary of the analog and raw-I/Q search, with every closed route |
 | [rtos-iq-hunt.md](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/analysis/rtos-iq-hunt.md) | The full log: raw-I/Q tap search, AGC slope detection, frame-timing registers, decoder-buffer analysis, register update rates, every closed route |
 | [analog-live-quality.md](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/analysis/analog-live-quality.md) | Live analog operating point and the motion-adaptive blend |
-| [ar9201-analog-iq.md](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/analysis/ar9201-analog-iq.md) | Proposal for an AR8030-style receive tap (untested on hardware) |
-| [goggles-session-runbook.md](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/analysis/goggles-session-runbook.md) | Runbook and safety rules for live goggles sessions |
+| [ar9201-analog-iq.md](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/analysis/ar9201-analog-iq.md) | AR8030-style receive tap: tried on hardware and ruled out |
+| [goggles-session-runbook.md](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/analysis/goggles-session-runbook.md) | Archived runbook; its safety rules still apply |
 
 ## Userspace, video and plugins
 

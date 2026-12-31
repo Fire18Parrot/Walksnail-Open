@@ -18,13 +18,16 @@ while the goggles are closed.
 - plugin table with **start / stop / restart**
 - `/record` and `/local` file browser
 - run `*.sh` scripts in the background and view their logs
-- no authentication (private USB link only)
+- no password
 
 ## Install
 
+`python3 tools/goggles-flash.py plugins` installs it together with the mod menu. From a
+root shell on the goggles:
+
 ```sh
-pluginctl install /local/plugins/examples/webui --enable
-pluginctl start webui
+/local/plugins/pluginctl install /local/plugins/examples/webui --enable
+/local/plugins/pluginctl start webui
 ```
 
 Check `ip addr show usb0` on the goggles for the address, then open
@@ -33,7 +36,7 @@ Check `ip addr show usb0` on the goggles for the address, then open
 ## Security
 
 The server binds `0.0.0.0:8080` and can run arbitrary scripts as root. Keep it
-on the private USB network and stop it when not needed:
+on the USB link or a Wi-Fi network you trust, and stop it when not needed:
 
 ```sh
 pluginctl stop webui

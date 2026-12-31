@@ -3,15 +3,20 @@ layout: page
 title: Prebuilt images
 ---
 
-The release contains the 39.44.18 images that the
-[UART install](install-uart.html) writes. The normal [install](install.html) doesn't
-need them. They are
-published as **GitHub Release assets** (not in the git tree) because they are
-large and contain vendor-derived code.
+Images are published as **GitHub Release assets**, not in the git tree, because they are
+large and contain vendor-derived code. There are two sets for the V1:
 
-**[Download the prebuilt images](https://github.com/Fire18Parrot/Walksnail-Open/releases/tag/images-39.44.18)**
+| Release | Use it for |
+|---|---|
+| **[39.44.27](https://github.com/Fire18Parrot/Walksnail-Open/releases/tag/images-39.44.27-v1)** | The normal [install](install.html), over the SD card. Also has the raw files and a 39.44.18 rollback image. |
+| [39.44.18](https://github.com/Fire18Parrot/Walksnail-Open/releases/tag/images-39.44.18) | The [UART install](install-uart.html): older userapp, patched kernel and patched U-Boot |
 
-## What is in the release
+Hashes for the 39.44.27 files are in its `SHA256SUMS`. To build that image, use
+`tools/build-v1-backport.sh`; see the
+[build notes](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/analysis/v1-backport-39.44.27.md).
+The rest of this page is about the 39.44.18 set.
+
+## What is in the 39.44.18 release
 
 | Asset | Size | SHA-256 | Written to |
 |---|---:|---|---|
@@ -28,6 +33,9 @@ in a local build).
 > 39.44.18 OTAs. A stock unit needs the signed alpha flash first to get root /
 > `artosyn` and U-Boot / `welcome2anddy`. Follow
 > [UART install](install-uart.html) in order.
+
+> The 39.44.18 userapp has an older key shim. After installing it, run
+> `python3 tools/goggles-flash.py plugins` and switch the goggles off and on once.
 
 ## Build the userapp image yourself
 

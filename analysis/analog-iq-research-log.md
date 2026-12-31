@@ -1,5 +1,8 @@
 # Analog / raw-I/Q research log — 2026-12-19 (goggles V1, UART + USB)
 
+> **Working log, kept for the evidence.** For the conclusions read
+> [`analog-iq-research.md`](analog-iq-research.md).
+
 Working log behind `analog-iq-research.md` (the summary). Paths like `goggles/…`, `tools/…`, `logs/…` and `patches/…` refer to the session workspace; the code is in `research/iq-2026-12-19/` (`goggles/src`, `goggles/scripts`, `host`, `patches`). Raw logs are not in git.
 
 ## 1. USB (RNDIS) outage — fixed (hardware)

@@ -13,13 +13,14 @@ known to work.
   Goggles V1 (Fat Shark Dominator HD), Artosyn **AR9201**. A plugin layer and
   two menus (on-screen + browser) run on the goggles. A separate VTX research
   track lives in `analysis/vtx-root.md`.
-- **Goggles root chain:** signed **alpha 20.22.4** first → official
-  **39.44.18** OTA → patched U-Boot → Walksnail-Open userapp + kernel. Never start
-  with the modified userapp on a stock unit.
+- **Goggles root:** over the internal USB port with `tools/goggles-usb-root.py`; plugins
+  and the 39.44.27 update with `tools/goggles-flash.py`. The alpha 20.22.4 chain over UART
+  is the fallback.
+- **Feature status lives in `docs/status.md` only.** Update it there, link to it elsewhere.
 - **Credentials are lowercase exactly:** Linux root **`artosyn`**, U-Boot
   console **`welcome2anddy`** (alpha and patched V1 U-Boot).
-- **Danger points:** writing `userapp0` from Linux (it is the live `/local`
-  slot), writing a bad `uboot0` (can brick the bootloader), interrupting
+- **Danger points:** writing the **live** userapp from Linux (slot 0 or 1; it changes
+  with every SD update, so check `mount | grep ' /local '`), writing a bad `uboot0` (can brick the bootloader), interrupting
   `qspi update`/an OTA, killing `GlassesUI` (holds UDP 6222 in D-state), and the
   VTX PA (damaged; always use a dummy load).
 - **Build/test:** `tools/plugin-test.sh`, `tools/build-userapp-image.sh`,
@@ -27,7 +28,7 @@ known to work.
   `tools/qemu/firmware-test.sh`.
 - **Never commit vendor firmware or extracted vendor trees.** `*.img`, `work/`
   and `extracted/` are gitignored. Prebuilt Walksnail-Open images live in the GitHub
-  Release `images-39.44.18`, not in the git tree.
+  Releases `images-39.44.27-v1` and `images-39.44.18`, not in the git tree.
 - **Docs/site:** edit `docs/`, keep `docs/_config.yml` nav current, push, then
   check the Pages build.
 
@@ -41,16 +42,17 @@ known to work.
 2. **The normal install is over USB, without the alpha.** `tools/goggles-usb-root.py`
    gives root and `tools/goggles-flash.py` installs (`docs/install.md`). The
    alpha 20.22.4 chain is only for the UART route (`docs/install-uart.md`).
-3. **Do not write the live userapp from Linux.** On V1 `part_info=27479`
-   (`0x6B57`), bit 11 is set, so `userapp0` is selected and mounted at `/local`.
-   Write `userapp0`/`userapp1` from the U-Boot console. `uboot0` is not mounted
-   and can be written from Linux with `flash/write-mtd.sh`.
+3. **Do not write the live userapp from Linux.** Every SD update writes the spare slot and
+   switches to it, so check first: `mount | grep ' /local '` shows `mtdblock16`
+   (`userapp0`, slot 0) or `mtdblock17` (`userapp1`, slot 1). U-Boot partitions are not
+   mounted and can be written from Linux with `flash/write-mtd.sh`; pick the one in the
+   live slot.
 4. **Never interrupt** `qspi update`, `flash_erase`/`dd` on a critical partition,
    or an official OTA. Keep a fan on the board.
 5. **3.3 V UART only.** Do not use 5 V or RS-232 levels on the UART0 pads.
 6. **Do not kill or restart `GlassesUI`.** Stale display threads can hold UDP
    port 6222 and break the stock keys until a power cycle.
-7. **VTX PA is damaged.** Use a dummy load for any RF output. Do not run
+7. **The project's test VTX has a damaged PA.** Use a dummy load for any RF output. Do not run
    `prpa`/OTA-prepare or blind HID flashes unsupervised; a bad VTX state may not
    be recoverable without physical power-cycling.
 8. **Keep backups.** `write-mtd.sh` backs up to `/record`; keep
@@ -79,6 +81,7 @@ Key files:
 
 | Path | Why it matters |
 |---|---|
+| `docs/status.md` | what works, on which goggles; the only place for feature status |
 | `docs/install.md` | the normal install over USB |
 | `docs/install-uart.md` | the UART chain through the alpha firmware, offsets, recovery |
 | `docs/prebuilt.md` | release assets + from-OTA build |
@@ -90,6 +93,8 @@ Key files:
 | `analysis/old-firmware-root.md` | root hashes, alpha, patched gnd2426 |
 | `analysis/vtx-root.md` | VTX update/root/HID/clean-system research |
 | `plugin-layer/overlay/plugins/` | what gets installed into `/local/plugins` |
+| `tools/goggles-usb-root.py`, `tools/goggles-flash.py` | USB root, plugin install, 39.44.27 staging |
+| `tools/build-v1-backport.sh` | builds the 39.44.27 V1 image |
 | `tools/build-userapp-image.sh` | from-OTA userapp build (jefferson + mkfs) |
 | `tools/mk-userapp-jffs2.sh` | padded JFFS2 builder |
 | `tools/patch-kernel-root.py` | root hash patch + uImage CRC + deep verify |
@@ -287,15 +292,15 @@ add `0x110000`.
 ### 5.3 `part_info`
 
 `part_info` is a bitmask over the partition list **excluding**
-`romcode/spl0/spl1/gpt` (index 0 = `factory`). On V1 `part_info=27479`
-(`0x6B57`):
+`romcode/spl0/spl1/gpt` (index 0 = `factory`). It shows the active slot:
 
-- bit 11 = `userapp0` is valid and is mounted at `/local`;
-- bit 12 (`userapp1`) is clear;
-- bits 7 (`uboot1`) and 10 (`dtb1`) are clear.
+| | `uboot` | `dtb` | `userapp` | Example |
+|---|---|---|---|---|
+| Slot 0 | bit 6 | bit 9 | bit 11 (`mtd16`) | `27479` (`0x6B57`) |
+| Slot 1 | bit 7 | bit 10 | bit 12 (`mtd17`) | `30123` (`0x75AB`) |
 
-`rcS` maps `part_info` index to `/proc/mtd` with `mtd_index = index + 5`; on V1
-`userapp0` is `mtd16` / `mtdblock16`.
+Both values were seen on the same V1, before and after an SD update. `rcS` maps an index to
+`/proc/mtd` with `mtd_index = index + 5` and mounts the chosen userapp at `/local`.
 
 ### 5.4 Credentials and hashes
 
@@ -315,8 +320,9 @@ add `0x110000`.
 The goggles' SD updater selects `Avatar_<type>_<major>.<minor>.<patch>.img` and
 parses the first three numeric fields from the **filename** for the
 anti-downgrade check. Renaming the signed alpha payload to
-`Avatar_Gnd_99.99.99.img` bypasses the version gate; the RSA signature still
-verifies the payload. The alpha boot log used `Avatar_Gnd_99.22.4.img`.
+`Avatar_Gnd_99.99.99.img` bypasses the version gate. The signature check is separate:
+it accepts a valid vendor signature, and also an all-zero one if the SHA-256 is right (how
+the 39.44.27 V1 image installs; confirmed on a rooted V1). The alpha boot log used `Avatar_Gnd_99.22.4.img`.
 
 The OTRA header's `object_version`/`depend_version` are outside the signed
 region (`0x160`), but all known images use `0x1`/`0x0`; the filename is the
@@ -327,49 +333,38 @@ practical gate.
 - 39.44.18 OTA ships **no kernel** (`kernel upgrade=0`). The alpha kernel
   survives an alpha→39 upgrade, so root stays `artosyn`.
 - The 39 OTA rewrites the GPT to the 39 layout and writes `userapp0`, `uiapp`,
-  `dtb0`, `optee0`, `uboot0`, `a7_rtos`; `userapp1` and the kernel are not
-  written.
-- The 39 OTA replaces `uboot0` with the MD5-locked 39 build. Restore the patched
-  U-Boot from Linux via `write-mtd.sh uboot0`.
+  `dtb0`, `optee0`, `uboot0`, `a7_rtos` when it comes from the alpha. Later SD updates
+  write the spare slot's copies instead. The kernel is never written.
+- An official 39 OTA installs the MD5-locked 39 U-Boot. Restore the patched one from
+  Linux via `write-mtd.sh` (`uboot0` or `uboot1`, matching the live slot).
 - `/local` is the live userapp. `GlassesUI` runs from it; do not restart it.
 
 ---
 
 ## 6. Install / flash chains
 
-### 6.1 Goggles V1 (the supported path)
-
-1. Wire the 3-pin **UART0** pads (3.3 V, 115200 8N1, no flow control). The
-   internal micro-USB OTG port is the RNDIS/HID link (`192.168.3.100`).
-2. Flash the **signed alpha 20.22.4**, renamed to a higher filename version.
-   Result: root/`artosyn`, U-Boot/`welcome2anddy`.
-3. Apply the official **39.44.18** OTA. Result: 39 layout, alpha kernel,
-   root/`artosyn`, U-Boot locked.
-4. From the Linux root shell, write the patched `uboot0`:
-   `sh /record/write-mtd.sh uboot0 uboot0.img`.
-5. Power-cycle, enter U-Boot (`welcome2anddy`), write `userapp0`, `userapp1`,
-   and `kernel` with `qspi update`. Reset.
-6. Verify `/local/plugins/pluginctl list`; web UI at `http://192.168.3.100:8080/`;
-   on-screen menu: hold **BACK**.
-
-Full command lists and hashes: `docs/install-uart.md`, `flash/README.md`,
-`docs/prebuilt.md`.
-
-### 6.2 Alternative: plugin-only install
-
-After step 3 (rooted 39.44.18), skip the raw writes:
+### 6.1 Goggles V1 over USB (the normal path)
 
 ```sh
-sh /record/install-modmenu.sh
+python3 tools/goggles-usb-root.py check             # read-only
+python3 tools/goggles-flash.py stage /path/to/sd    # optional 39.44.27 update
+python3 tools/goggles-flash.py plugins              # menus and key shim
 ```
 
-This writes `/local/plugins` and one `run.sh` hook; it does not touch the
-kernel, DTB, U-Boot, RTOS, or the verified boot chain.
+Then a power cycle. The user starts the SD update on the goggles. If they already run
+39.44.27, the file must be named `Avatar_Gnd_99.44.27.img`. After an update the menus have
+to be installed again: `/local` is a different slot. Guide: `docs/install.md`.
+
+### 6.2 Goggles V1 over UART (fallback)
+
+Alpha 20.22.4 → official 39.44.18 → patched U-Boot from Linux → userapp and kernel from
+U-Boot. Follow `docs/install-uart.md`; raw-write details are in `flash/README.md`. Its
+images are 39.44.18 only; do not mix them with 39.44.27.
 
 ### 6.3 Recovery
 
 - Bad userapp: enter the patched U-Boot and write `stock-userapp-recovery.img`
-  to both userapp slots.
+  to both userapp slots (39.44.18 only; use the release files on 39.44.27).
 - Bad kernel: restore the alpha kernel or re-flash the alpha OTA.
 - Bad `uboot0`: U-Boot will not come back; this is the riskiest write. Keep the
   `/record` backup and do not reboot after a readback mismatch.
@@ -381,7 +376,7 @@ See `analysis/vtx-root.md` and `tools/vtx-*.py`, `tools/vtx-postroot.sh`.
 
 Hard rules:
 
-- VTX PA is damaged: **dummy load only**.
+- The project's test VTX has a damaged PA: **dummy load only**.
 - Do not run `prpa`/OTA-prepare or blind HID flashes unsupervised; it can unmount
   `/local`/`/usrdata` and leave the VTX unusable until physical power-cycling.
 - The VTX root hash is the unknown `$1$ShTcuFXK$…`; `artosyn` does not work.
@@ -421,16 +416,19 @@ repo, `Fire18Parrot/OpenSnail`:
   `modmenu.html`, `webui.html` are 200-status redirect stubs (meta refresh plus
   JS) so old deep links work without JavaScript.
 - `404.html` catches any other subpath and rewrites it to the matching path on
-  `/Walksnail-Open/`, preserving query and fragment.
+  `/Walksnail-Open/`, preserving query and fragment. That also covers newer pages.
 
 That repo must be named `OpenSnail`; a Pages project site lives under
-`/<repo>/`. If a new docs page is added, add a matching stub there too. Do not
+`/<repo>/`. Do not
 delete it while old links are still in the wild. Its README and description
 point at Walksnail-Open.
 
-### Prebuilt release
+### Prebuilt releases
 
-- Tag: `images-39.44.18` (latest).
+- `images-39.44.27-v1` (latest): SD image, raw files, 39.44.18 rollback, `SHA256SUMS`.
+  Built with `tools/build-v1-backport.sh`. If you replace files, update `SHA256SUMS`, the
+  release notes (keep the Thanks section) and `analysis/v1-backport-39.44.27.md`.
+- `images-39.44.18`: the UART route's images. The rest of this list is about it.
 - Assets: userapp, kernel, uboot, stock recovery, `write-mtd.sh`,
   `SHA256SUMS.txt`, `PREBUILT-README.txt`.
 - `dist/` holds the release staging copies. `*.img` is gitignored; only the
@@ -441,7 +439,7 @@ point at Walksnail-Open.
   ```sh
   gh release create images-39.44.18 dist/<assets> \
       --title "Prebuilt images — Goggles V1 39.44.18 + artosyn" \
-      --notes-file dist/PREBUILT-README.txt --latest
+      --notes-file dist/PREBUILT-README.txt
   ```
   (Use `gh release upload --clobber` for replacements.)
 
@@ -477,6 +475,12 @@ point at Walksnail-Open.
 - State **confirmed** vs **inferred** where it matters.
 - Include exact commands, offsets, sizes, SHA-256, and a recovery note.
 - Do not claim a hardware step is verified unless it was run on hardware.
+- **Say each thing once.** Feature status goes in `docs/status.md`, the install in
+  `docs/install.md`; other pages link there. When a fact changes, `git grep` the old wording
+  and fix every copy in the same commit.
+- Do not publish guesses about compatibility or "not possible". Check the evidence or ask
+  the maintainer.
+- When a finding is overturned, say so at the top of the old note.
 
 ---
 
@@ -484,15 +488,15 @@ point at Walksnail-Open.
 
 | Symptom | Cause / fix |
 |---|---|
-| `mount: /dev/mtdblock16 on /local failed` | transient at boot; wait for `/local`; do not write it from Linux |
+| `mount: /dev/mtdblock16` (or `17`) `on /local failed` | transient at boot; wait for `/local`; do not write it from Linux |
 | `plugin not found` / scripts fail | `/local/plugins` missing from `PATH`; the build script adds it |
 | Web UI 404 | host side not `192.168.3.1/24`; `webui` not running; check `pluginctl list` |
 | Stock keys stop working | `GlassesUI` was killed/restarted; stale UDP 6222; power-cycle |
 | `qspi probe` fails | try `qspi probe 100000000 slow 4b` (39 bootcmd default) |
 | Wrong `mmc 0:1` | use `mmc list` / `mmc part`; SD may be `0:2` |
-| U-Boot asks for a token on stock 39 | expected; flash alpha first, or write patched `uboot0` from Linux |
+| U-Boot asks for a token on stock 39 | expected; get root over USB and write the patched U-Boot from Linux, or use the alpha route |
 | `artosyn` fails on 39/VTX | the kernel carries the unknown `$1$ShTcuFXK$…` hash; only alpha/patched kernels accept `artosyn` |
-| OTA rejects an image | unsigned/modified payload; only signed OTAs pass. Raw partition writes are the alternative |
+| OTA rejects an image | "No upgrade": the version in the filename is not higher, the 4 KiB trailer or size field is wrong, or the file is damaged. Modified images need a correct SHA-256 and an all-zero signature |
 | JFFS2 image mounts but services fail | short/unpadded image merged stale nodes; use the padded `0xD00000` image |
 | `openssl dgst -verify` fails on a valid OTA | OTRA uses raw RSA, no PKCS#1 padding; use `tools/otra_verify.py` |
 
@@ -561,6 +565,8 @@ gh run list --limit 1
 ---
 
 ## 12. Known-good hashes (39.44.18 images)
+
+For 39.44.27, see `analysis/v1-backport-39.44.27.md`.
 
 | Image | SHA-256 |
 |---|---|

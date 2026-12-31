@@ -1,5 +1,9 @@
 # RTOS raw-IQ hunt (path 1)
 
+> **Working log (7–15 December 2026), kept for the evidence.** Entries are in the order they
+> happened, so "not yet run" and "untested" were true when written. The outcome is in
+> [`analog-iq-research.md`](analog-iq-research.md): no software route to raw samples was found.
+
 Status: static analysis complete for the obvious paths; no sample-rate buffer
 found. This is the working log for the "custom RTOS / undocumented IQ" route.
 

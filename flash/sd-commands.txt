@@ -1,12 +1,13 @@
 Walksnail-Open V1 flash commands (see WALKSNAIL-OPEN-README.md first)
-Read this only after the alpha 20.22.4 and official 39.44.18 stages.
+For goggles on 39.44.18 only. Do not write these images on 39.44.27.
 Serial: ttyS0, 115200 8N1, 3.3 V logic. Press Enter during power-on (bootdelay=1).
 U-Boot password after the patched uboot0 write: welcome2anddy
 
 STEP 3 - write the patched U-Boot from the Linux root shell (root/artosyn):
   cd /record
   sha256sum uboot0.img
-  sh write-mtd.sh uboot0 uboot0.img
+  mount | grep ' /local '   # mtdblock16 = slot 0, mtdblock17 = slot 1
+  sh write-mtd.sh uboot0 uboot0.img   # slot 1 live: use uboot1
   # power-cycle, then enter U-Boot with welcome2anddy
 
 Discover the SD device/partition:
