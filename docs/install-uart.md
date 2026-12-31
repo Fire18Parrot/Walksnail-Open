@@ -326,9 +326,6 @@ These are absolute offsets for U-Boot's `qspi update`; it does not add
 - **Can I skip the alpha firmware?** Yes, with the [USB install](install.html).
 - **Will a factory reset or a `userapp` reflash bring back the unknown password?**
   No. Root is in the kernel and the U-Boot password is in `uboot0`.
-- **Can the V1 receive Walksnail Avatar V2/Mini 1S, or other-brand HD VTXs?**
-  Not yet. Cross-compatibility needs firmware patching and is being worked on;
-  follow the Discord for progress.
 - **Analog video?** The V1 hardware cannot demodulate FM video directly. The
   closest result is a low-resolution image from the receiver's gain control; see
   [Analog](analog.html).

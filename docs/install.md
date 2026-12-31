@@ -132,7 +132,6 @@ password login, the [UART install](install-uart.html) covers the patched kernel.
 ## FAQ
 
 - **Do I still need the alpha 20.22.4 firmware?** No, unless USB root fails.
-- **Can the V1 receive Avatar V2/Mini 1S or other-brand HD VTXs?** Not yet.
 - **Analog video?** Only a low-resolution picture; see [Analog](analog.html).
 
 Stuck? Ask on the [Discord](https://discord.gg/EjU3ak7sn) or email
