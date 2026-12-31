@@ -5,7 +5,7 @@
 #
 # libkeyshim.so is not in git as a file (*.so is ignored), so a plain copy of the plugin
 # layer lacks it. Take the one from the checksummed SD kit. Any failure stops the build:
-# the 39.44.27-v1 release shipped without the shim because nothing checked.
+# the 39.44.27-v1 release (up to v3) shipped without the shim because nothing checked.
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 TREE=${1:?extracted userapp tree}

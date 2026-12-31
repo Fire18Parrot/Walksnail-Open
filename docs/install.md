@@ -73,6 +73,7 @@ Both download the image and check it. Then, on the goggles:
 
 1. Make sure the battery is full, and that no other `Avatar_Gnd_*.img` is in the
    root of the card.
+   If the goggles already run 39.44.27, rename the file to `Avatar_Gnd_99.44.27.img`.
 2. Accept the update prompt, or hold the **match/link key** for about 8 seconds
    until the beep.
 3. **Do not switch the goggles off while they write.** They restart by themselves.
@@ -116,7 +117,8 @@ password login, the [UART install](install-uart.html) covers the patched kernel.
 ## If something goes wrong
 
 - **The stock menu still reacts while the mod menu is open:** run step 4, then
-  switch the goggles off and on. The first 39.44.27 image was built without the shim.
+  switch the goggles off and on. 39.44.27 images downloaded before 31 December
+  2026 were built without the shim.
 - **"No upgrade" on the update screen:** nothing was written. Check that the card
   has exactly one `Avatar_Gnd_*.img` in its root and that the file is complete.
 - **Go back to 39.44.18:** `stage --rollback` also puts `Avatar_Gnd_99.44.18.img`

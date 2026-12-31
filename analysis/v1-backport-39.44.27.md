@@ -1,7 +1,8 @@
 # 39.44.27 backport to the Goggles V1 (board type 0)
 
-Date: 2026-12-20. Status: **built and checked offline; not yet flashed on
-hardware.** Everything marked [C] was confirmed on files or under QEMU
+Date: 2026-12-20, updated 2026-12-31. Status: **flashed over SD and running on a V1**
+(v4 of the release: both U-Boot copies, kernel and RTOS hashes read back, plugin layer
+and key shim running). Everything marked [C] was confirmed on files or under QEMU
 user-mode emulation. [I] is inferred.
 
 ## 1. What Caddx shipped
@@ -183,10 +184,13 @@ Outputs (OpenSnail `work/v27/out/`, gitignored):
 
 | File | SHA-256 |
 |---|---|
-| `Avatar_Gnd_39.44.27.img` (SD update) | `cb6bd0d0bbdc0bbdbdd47002d34a21a5700f884e69346c9cfab33efbf90bdf5b` |
-| `userapp0_walksnail-open_39.44.27.img` (0xD00000) | `4df9663813a2f0f9cc5719dbf2d967e8f5a9d55b345d9613049f92e7112b178e` |
+| `Avatar_Gnd_39.44.27.img` (SD update) | `a2b9f37769982111fe930075c31f73643adea8fcdf985d19e433fd875d390c6b` |
+| `userapp0_walksnail-open_39.44.27.img` (0xD00000) | `6c1b3b28b319f8232befff7d99198b917a87caa866581fb831a3fe05127d0dbf` |
 | `uiapp_39.44.27.img` (0xF00000) | `2f7a4fc7cb9efb5caa9f18c1b3212c9be8f8e2c038adf1a3fce3b1cb25e1c5a7` |
 | `a7_rtos_39.44.27.img` (0x600000) | `97deff4ca86338be948ad5c6c629a755e6f1ed123f16d18d636750db852a9ca1` |
+
+These are the v4 files (2026-12-31). v3 (`cb6bd0d0…`, userapp `4df96638…`) was the same
+build without the key shim and with the stock boot logo.
 
 Rollback set (`work/v27/rollback/`): the V1 39.44.18 payloads with the
 current plugin layer, same recipe.
@@ -273,7 +277,7 @@ fallback.
 
 ## 7. Risks and open items
 
-- **Not hardware-tested.** Expected failure modes and their recovery:
+- Boots on a V1 (2026-12-31). If another unit has trouble:
   - no video/OSD: RTOS or display problem → rollback over SD if the UI comes
     up, otherwise U-Boot;
   - head tracking dead: known (§2).

@@ -77,6 +77,7 @@ number was 368 (that is `fanotify_mark`); it is **287**. With 368 the connected
 swallowed (2 of the checks fail on the device with the old number).
 
 On a **V1** (39.44.27) the shim loads at boot and the stock UI no longer reacts
-while the mod menu is open (2026-12-31). The `images-39.44.27-v1` release lacks the
-shim; `tools/goggles-flash.py plugins` plus one power cycle adds it. To check that it
+while the mod menu is open (2026-12-31). The `images-39.44.27-v1` release
+includes the shim since v4 (2026-12-31); on v3, `tools/goggles-flash.py plugins` plus one
+power cycle adds it. To check that it
 is loaded: `grep libkeyshim /proc/$(pidof fpv_grd_service)/maps`.
