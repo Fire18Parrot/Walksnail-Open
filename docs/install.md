@@ -37,6 +37,29 @@ python3 tools/goggles-usb-root.py remove     # undo persist
 - With a root shell you can use the
   [SD-kit install](#alternative-sd-kit-install-without-the-userappkernelu-boot-flash).
 
+### One command for the plugin layer
+
+With root over USB, [`tools/goggles-flash.py`](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/tools/goggles-flash.py)
+installs the mod menu and the base plugins into the live system in one step (it
+enrolls the SSH key, copies the kit over the USB/RNDIS link and runs the
+installer):
+
+```sh
+python3 tools/goggles-flash.py plugins
+```
+
+The same tool stages the 39.44.27 firmware for the goggles' own SD update, or
+copies it onto the goggles' SD card over SSH. The firmware write itself is
+triggered on the goggles (or over U-Boot/UART) -- it rewrites the inactive A/B
+slot and cannot be driven blindly from the host:
+
+```sh
+python3 tools/goggles-flash.py stage /path/to/sdcard      # lay the image on a card
+python3 tools/goggles-flash.py push-ota                    # or copy it to the goggles' SD
+```
+
+See [Firmware 39.44.27](prebuilt.html) for what that image contains.
+
 ## Why the alpha firmware comes first
 
 A stock 39.44.18 unit has no usable write channel:
