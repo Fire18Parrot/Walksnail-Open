@@ -12,4 +12,4 @@ UP/DOWN walk, LEFT/RIGHT turn, MIDDLE fires, MATCH uses (long press: next weapon
 BACK opens the Doom menu (long press: quit). Full notes, build steps and status:
 [`plugin-layer/overlay/plugins/examples/doom/README.md`](https://github.com/Fire18Parrot/Walksnail-Open/blob/main/plugin-layer/overlay/plugins/examples/doom/README.md).
 
-Status: host-tested only; not yet run on goggles hardware.
+Status: fully tested on goggles hardware.
